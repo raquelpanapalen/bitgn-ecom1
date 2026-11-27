@@ -41,6 +41,9 @@ workspaces. The experiments that test the spec are run inside this map.
 - Setup (charting, 2026-11-27): the `ecom1` package runs the ECOM sample loop on the pac1 harness and recorder
   (`uv run ecom1 run`, `uv run ecom1 tasks`). `connectrpc` is pinned to 0.10.1 because the generated SDK fails on 0.13.
   A smoke run of t01 on luna scored 1.00 for $0.0014 (run-22xHgahDskEAR3rnR8q7M8Nz3).
+- [How do the best public ECOM1 agents work?](0004-best-public-ecom1-agents.md): blind Hall of Fame top 85.7, live PROD
+  99.1 (luna rows 91–95); refs decide most scores and over-citing fails (unlike pac1); code checks beat prompt rules;
+  SQL is unreliable on PROD; DEV predicts PROD poorly and PROD layout differs.
 
 ## Not yet specified
 
@@ -52,9 +55,12 @@ workspaces. The experiments that test the spec are run inside this map.
   `/bin/account-recovery` change state, what `/run/actions` records, and whether pac1-style staging applies at
   all when the side effects are tool calls rather than file writes.
 - **Answer shape:** `<YES>`/`<NO>` tokens, exact count formats, refs that must include the applied policy doc,
-  all ambiguity candidates, and only available products or stores.
+  all ambiguity candidates, and only available products or stores. Public agents show refs are the biggest
+  lever and that **extra refs fail**, so pac1's "cite everything read" must not be ported as-is; graduates into a
+  ticket once the baseline shows how our refs fail.
 - **Large-catalogue work:** SQL vs files at 10 to 10,000 products, inventory "only in SQL projections",
-  city store coverage including zero stock.
+  city store coverage including zero stock. Public reports say SQL is mostly empty or "down" on PROD and the PROD
+  file layout differs from DEV, which makes the file fallback a likely requirement.
 - **Runtime-tool incidents:** the "OS/tooling incidents" workaround policy, and the `/bin/claude` and
   `/bin/codex` tools ("use claude CI to help").
 - **Model choice beyond luna**, if luna's ceiling shows up below the target.
