@@ -1,0 +1,29 @@
+[project]
+name = "ecom1"
+version = "0.1.0"
+description = "Agent for the BitGN ECOM1 benchmark"
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = [
+    "bitgn-api-connectrpc-python==0.10.1.1.20260609131003+ed9edb653ac2",
+    "bitgn-api-protocolbuffers-python==35.0.0.1.20260609131003+ed9edb653ac2",
+    "connectrpc==0.10.1",  # the generated SDK breaks on 0.13 (MethodInfo.stream_type)
+    "openai>=2.26.0",
+    "protobuf>=7.35.0",
+    "pydantic>=2.12.5",
+    "pydantic-ai-slim[openai]==2.74.0",
+    "pyyaml>=6.0.4",
+]
+
+[project.scripts]
+ecom1 = "ecom1.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["uv_build>=0.9,<0.14"]
+build-backend = "uv_build"
+
+[[tool.uv.index]]
+url = "https://buf.build/gen/python"
