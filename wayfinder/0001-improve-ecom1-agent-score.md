@@ -1,0 +1,66 @@
+---
+id: 1
+title: Improve the ECOM1 agent score
+labels: wayfinder:map
+status: open
+---
+
+## Destination
+
+A ranked **improvement spec** for a `gpt-6-luna` agent in a tight harness, aiming for
+**at least 95% on ECOM1 PROD** at the lowest cost. Each change is tied to a failure class
+measured in DEV traces, with expected gain and cost, and is meant to generalise to unseen
+workspaces. The experiments that test the spec are run inside this map.
+
+## Notes
+
+- Domain: BitGN ECOM1 benchmark (ecommerce operations runtime: file-shaped workspace,
+  `/bin` action tools, `/bin/sql`). Task groups are in the [DEV task inventory](assets/dev-task-inventory.md).
+  Sister effort: `../bitgn-pac1` (PAC1 map, technical report, experiment log): its results are
+  evidence, not a template, because the runtime and the tasks differ.
+- Skills: `grilling` + `domain-modeling` for grilling tickets, `research` for research tickets.
+- **Charting decisions (user, 2026-11-27):**
+  - Destination: spec first, then experiments run inside this map (as pac1 ended up).
+  - Start from the ECOM sample loop (already ported and recorded in `src/ecom1/agent/sample.py`), measure it,
+    then a ticket decides which pac1 mechanisms port to ECOM.
+  - Agent model `gpt-6-luna`; `gpt-6.1-terra` is a reference only. Target **≥95% PROD**.
+  - Budget **$30** of model spend. Stop and ask only if a run costs far more than estimated or the budget would be exceeded.
+  - **PROD held out:** totals only until DEV is consistently high with general rules; then PROD per-task
+    feedback guides generalisation.
+- **General rules only** (carried over from pac1's main lesson): no rules keyed to a DEV task, its hint or
+  its instance values. ECOM regenerates instances per run (other products, baskets and stores under the same
+  task id), so instance-tuned rules fail anyway.
+- **Groundwork and experiments allowed:** task tickets that gather data (workspace snapshot, baseline runs)
+  and experiment tickets are executed in this map. Everything else is a decision.
+- Tracker: local markdown, see [README](README.md). Frontier: `uv run python wayfinder/frontier.py`.
+
+## Decisions so far
+
+<!-- one line per closed ticket -->
+
+- Setup (charting, 2026-11-27): the `ecom1` package runs the ECOM sample loop on the pac1 harness and recorder
+  (`uv run ecom1 run`, `uv run ecom1 tasks`). `connectrpc` is pinned to 0.10.1 because the generated SDK fails on 0.13.
+  A smoke run of t01 on luna scored 1.00 for $0.0014 (run-22xHgahDskEAR3rnR8q7M8Nz3).
+
+## Not yet specified
+
+- **Authority and trust in ECOM:** which sources decide (docs hierarchy: "smallest dedicated decision policy
+  first", readme chain of command, stale catalogue JSON vs SQL, support notes, store-desk handbooks, addenda),
+  and which content is untrusted (instructions, uploads, payment notes). Likely the ECOM counterpart of pac1's
+  outcome policy, once the snapshot and the failure analysis show how authority is graded.
+- **Action tools and side effects:** how `/bin/checkout`, `/bin/discount`, `/bin/payments`,
+  `/bin/account-recovery` change state, what `/run/actions` records, and whether pac1-style staging applies at
+  all when the side effects are tool calls rather than file writes.
+- **Answer shape:** `<YES>`/`<NO>` tokens, exact count formats, refs that must include the applied policy doc,
+  all ambiguity candidates, and only available products or stores.
+- **Large-catalogue work:** SQL vs files at 10 to 10,000 products, inventory "only in SQL projections",
+  city store coverage including zero stock.
+- **Runtime-tool incidents:** the "OS/tooling incidents" workaround policy, and the `/bin/claude` and
+  `/bin/codex` tools ("use claude CI to help").
+- **Model choice beyond luna**, if luna's ceiling shows up below the target.
+
+## Out of scope
+
+- Non-OpenAI models (carried over from pac1; user decision).
+- Human-in-the-loop during a run (forbidden by the rules).
+- ECOM2 (Jan 2027): a separate effort if wanted.
