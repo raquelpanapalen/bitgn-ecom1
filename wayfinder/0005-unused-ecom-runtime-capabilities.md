@@ -4,7 +4,7 @@ title: What can the ECOM runtime do that the sample ignores?
 labels: wayfinder:research
 parent: 1
 blocked_by: [2]
-assignee:
+assignee: claude
 status: open
 ---
 
