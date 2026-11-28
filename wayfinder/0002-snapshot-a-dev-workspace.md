@@ -4,8 +4,8 @@ title: Snapshot a DEV workspace
 labels: wayfinder:task
 parent: 1
 blocked_by: []
-assignee:
-status: open
+assignee: claude
+status: closed
 ---
 
 ## Question
@@ -23,3 +23,24 @@ studied offline? Do the groundwork (AFK, no model calls):
 - Done when the snapshot exists and a short inventory of shared vs. varying content is written to `assets/`.
 
 Resolution records: where the snapshot lives, the run id, and the shared/varying inventory.
+
+## Resolution
+
+Done (`uv run ecom1 snapshot`, `src/ecom1/snapshot.py`). Two model-free full DEV runs, no model spend:
+`run-22xSfRvNwuWpWHhvxhCbvYkTP` (every file, the full catalogue included) and `run-22xSsy4NFEPgukKauRKMLNVP5`
+(per task manifest with tool `--help`, `date`, `id`, SQL schema and row counts). Both are under `runs/`. The inventory
+of shared and varying content is in [workspace inventory](assets/workspace-inventory.md).
+
+Facts for later tickets:
+
+- **The docs, READMEs and AGENTS.MD are identical in all 55 tasks.** Only dated addenda, uploads, archives, incoming
+  payments and incident files vary, and only in the tasks that need them.
+- **Four worlds:** catalogue size (10 / 100 / 1k / 10k) is paired with a fixed date; identity (`/bin/id`) is guest,
+  customer, or employee with a role set, per task.
+- **SQL holds far more than `/proc`:** 280 baskets and about 1,100 payments in SQL against 5 files each; inventory is SQL only.
+- **Action tools are mechanical and enforce no policy** (stated in `/bin/README.md` and their `--help`).
+  `/bin/claude` and `/bin/codex` refuse ("account not authorized").
+- **SQL's clock is broken; trust `/bin/date`.** One t49 instance had `/bin/sql` fail with "no space left on device",
+  so runtime incidents are real and regenerated per run.
+- The ECOM client has no `context` RPC. A full read of a 10k workspace takes about 10 minutes serially, so a
+  pac1-style in-memory copy of the whole catalogue is too slow; SQL or lazy reads are needed.

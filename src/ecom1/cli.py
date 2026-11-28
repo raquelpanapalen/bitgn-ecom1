@@ -24,7 +24,14 @@ def main() -> None:
     tasks = sub.add_parser("tasks", help="print the benchmark's task list (no run, no model calls)")
     tasks.add_argument("--prod", action="store_true", help="list bitgn/ecom1-prod")
 
+    snap = sub.add_parser("snapshot", help="model-free full run that dumps every workspace (score is meaningless)")
+    snap.add_argument("--prod", action="store_true", help="snapshot bitgn/ecom1-prod")
+    snap.add_argument("-j", "--jobs", type=int, default=8, help="trials in parallel (default 8)")
+
     args = parser.parse_args()
+    if args.command == "snapshot":
+        from ecom1.snapshot import run_snapshot
+        return print(run_snapshot(get_settings(prod=args.prod), jobs=args.jobs))
     if args.command == "tasks":
         return list_tasks(get_settings(prod=args.prod))
     settings = get_settings(prod=args.prod, model=args.model, effort=args.effort)
