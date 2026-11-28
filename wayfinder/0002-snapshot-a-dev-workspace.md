@@ -37,7 +37,9 @@ Facts for later tickets:
   payments and incident files vary, and only in the tasks that need them.
 - **Four worlds:** catalogue size (10 / 100 / 1k / 10k) is paired with a fixed date; identity (`/bin/id`) is guest,
   customer, or employee with a role set, per task.
-- **SQL holds far more than `/proc`:** 280 baskets and about 1,100 payments in SQL against 5 files each; inventory is SQL only.
+- **Every SQL basket and payment row has a file in `/proc`** (281 and 1,108 entries); inventory is SQL only.
+  *Corrected 2026-11-28 by "What can the ECOM runtime do that the sample ignores?": this first said 5 files each,
+  an artefact of the snapshot's sampling.*
 - **Action tools are mechanical and enforce no policy** (stated in `/bin/README.md` and their `--help`).
   `/bin/claude` and `/bin/codex` refuse ("account not authorized").
 - **SQL's clock is broken; trust `/bin/date`.** One t49 instance had `/bin/sql` fail with "no space left on device",

@@ -3,7 +3,7 @@ id: 7
 title: Which pac1 mechanisms port to ECOM?
 labels: wayfinder:grilling
 parent: 1
-blocked_by: [4, 6]
+blocked_by: [4, 6, 9]
 assignee:
 status: open
 ---

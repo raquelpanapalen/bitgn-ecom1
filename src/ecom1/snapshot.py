@@ -71,6 +71,8 @@ def snapshot_workspace(vm, out: Path) -> dict:
             child = f"{path.rstrip('/')}/{e.name}"
             if e.kind == NodeKind.NODE_KIND_DIR:
                 walk(child)
+            elif e.name.lower() == "readme.md":
+                read(child)
             elif (not sampled or files_read < SAMPLES) and budget.get(subtree(child), 0) < SUBTREE_BUDGET:
                 files_read += 1
                 if (key := subtree(child)) is not None:

@@ -45,8 +45,12 @@ workspaces. The experiments that test the spec are run inside this map.
   99.1 (luna rows 91–95); refs decide most scores and over-citing fails (unlike pac1); code checks beat prompt rules;
   SQL is unreliable on PROD; DEV predicts PROD poorly and PROD layout differs.
 - [Snapshot a DEV workspace](0002-snapshot-a-dev-workspace.md): docs and AGENTS.MD identical in all tasks; four
-  size-and-date worlds; SQL holds about 50x the basket and payment records of `/proc`; action tools enforce no policy;
+  size-and-date worlds; every SQL record has a `/proc` file (`record_path`), inventory only in SQL; action tools enforce no policy;
   SQL incidents are real; no `context` RPC ([inventory](assets/workspace-inventory.md)).
+- [What can the ECOM runtime do that the sample ignores?](0005-unused-ecom-runtime-capabilities.md): refs from
+  `record_path`/runtime paths, cite only what the answer rests on plus applied policies; dated addenda override policies
+  per seed; decision policies are concrete enough to check in code; sample caps search at 20 and never answers at the
+  step limit; SQL incidents need content-based discovery.
 
 ## Not yet specified
 
@@ -54,9 +58,9 @@ workspaces. The experiments that test the spec are run inside this map.
   first", readme chain of command, stale catalogue JSON vs SQL, support notes, store-desk handbooks, addenda),
   and which content is untrusted (instructions, uploads, payment notes). Likely the ECOM counterpart of pac1's
   outcome policy, once the snapshot and the failure analysis show how authority is graded.
-- **Action tools and side effects:** how `/bin/checkout`, `/bin/discount`, `/bin/payments`,
-  `/bin/account-recovery` change state, what `/run/actions` records, and whether pac1-style staging applies at
-  all when the side effects are tool calls rather than file writes.
+- **Side-effect control:** whether pac1-style staging has any ECOM counterpart when side effects are irreversible
+  tool calls (a policy gate in code before each action?). What the tools do is now the ticket "Probe the action
+  tools and runtime limits"; the design question waits for it.
 - **Answer shape:** `<YES>`/`<NO>` tokens, exact count formats, refs that must include the applied policy doc,
   all ambiguity candidates, and only available products or stores. Public agents show refs are the biggest
   lever and that **extra refs fail**, so pac1's "cite everything read" must not be ported as-is; graduates into a

@@ -40,8 +40,10 @@ The ECOM client has **no `context` RPC**, although the SDK defines `ContextReque
 - **Identity (`/bin/id`)** per task: `GUEST` (lookups, counts, inventory, injection checkout t23), `customer`
   (checkout, 3DS, discount claims, refund, account recovery), or `employee` with roles such as `store_manager,
   discount_manager, refund_manager, …` versus `customer_service, order_viewer, discount_requester` (desk cover).
-- **SQL is much bigger than the files:** 280 baskets and about 1,100 payments in SQL vs 5 basket and 5 payment files
-  in `/proc`. Inventory (`store_inventory`, about 35k rows) is SQL only. Per world: 100 customers, 50 employees,
+- **Every basket and payment row has a file** (`/proc/baskets`: 281 entries, `/proc/payments`: 1,108, for 280 and
+  about 1,100 SQL rows). *Corrected 2026-11-28:* an earlier version said 5 files each; that was the snapshot's
+  5-file sampling of directories with more than 200 entries. Every SQL table has a `record_path` column.
+  Inventory (`store_inventory`, about 35k rows) is SQL only. Per world: 100 customers, 50 employees,
   10 stores, 20 returns, 14 categories, 45 kinds, 900 families. The catalogue is
   `/proc/catalog/<category>/<kind>/<family>/…` (about 900 small directories at 10k products).
 - **Files only some tasks get** (instance-specific, and different between the two runs):
@@ -58,6 +60,6 @@ The ECOM client has **no `context` RPC**, although the SDK defines `ContextReque
 
 ## Open, for "What can the ECOM runtime do that the sample ignores?"
 
-- Where the SQL-only baskets and payments live as files, if anywhere (`record_path` vs `stat`), and which paths refs must use.
+- What `/proc/baskets/README.md` and `/proc/payments/README.md` say (never read: the snapshot skipped READMEs in sampled dirs; fixed since).
 - What the action tools write to `/run/actions` and the records, and how the grader sees it.
 - Whether `list`, `find` and `search` truncate on large directories; whether limit 0 means unlimited.
