@@ -51,6 +51,9 @@ workspaces. The experiments that test the spec are run inside this map.
   `record_path`/runtime paths, cite only what the answer rests on plus applied policies; dated addenda override policies
   per seed; decision policies are concrete enough to check in code; sample caps search at 20 and never answers at the
   step limit; SQL incidents need content-based discovery.
+- [Baseline runs](0003-baseline-runs.md): sample on luna scores 29.7/39.9/42.5% DEV (mean 37.4, spread 12.8 points)
+  and 33.9% PROD, at ~$0.20 per DEV run; 8 tasks always pass, 22 always fail; no step-limit endings; missing refs and
+  wrong outcomes lead; terra quits early with `ERR_INTERNAL` (3.6%) under the sample prompt.
 
 ## Not yet specified
 
@@ -70,7 +73,8 @@ workspaces. The experiments that test the spec are run inside this map.
   file layout differs from DEV, which makes the file fallback a likely requirement.
 - **Runtime-tool incidents:** the "OS/tooling incidents" workaround policy, and the `/bin/claude` and
   `/bin/codex` tools ("use claude CI to help").
-- **Model choice beyond luna**, if luna's ceiling shows up below the target.
+- **Model choice beyond luna**, if luna's ceiling shows up below the target. Terra is no ceiling yet: under the
+  sample prompt it gives up after 2–3 steps with `ERR_INTERNAL`, so it can only be judged in an improved loop.
 
 ## Out of scope
 
