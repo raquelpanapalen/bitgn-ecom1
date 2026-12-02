@@ -77,50 +77,33 @@ def test_load_export_uses_row_refs():
     assert "EUR 60.00" in text and "/archive/e.tsv#row=AR-2" in text
 
 
-def test_fraud_review_tool_pages_sql_and_reports(monkeypatch):
+def ledger_payment(i, cust, t, lat, lon, archived=None):
+    rec = {"id": f"pay-{i:04d}", "customer_id": cust, "store_id": "store-x", "amount_cents": 1000, "currency": "EUR",
+           "status": "paid", "created_at": t, "payment_method_fingerprint": f"pm-{cust}", "device_fingerprint": f"dev-{cust}",
+           "observed_lat": lat, "observed_lon": lon}
+    if archived is not None:
+        rec["basket_archived"] = archived
+    return json.dumps(rec)
+
+
+def test_fraud_review_tool_reads_prod_style_nested_ledger(monkeypatch):
+    """PROD keeps payments in /proc/payment-ledger/<customer>/pay-NNNN.json, multi-line, with no archived flag."""
     monkeypatch.setenv("OPENAI_API_KEY", "test")
-    rows = [{"record_path": f"/proc/payments/pay_{i}.json", "customer_id": "c1", "device_fingerprint": "d1",
-             "payment_method_fingerprint": "m1", "store_id": s, "payment_created_at": t,
-             "observed_latitude": lat, "observed_longitude": lon, "payment_amount_cents": 1000}
-            for i, (s, t, lat, lon) in enumerate([("v", "2025-07-08T12:00:00Z", 48.2187, 16.3929),
-                                                  ("i", "2025-07-08T12:06:00Z", 47.2584, 11.3896)])]
-
-    class SqlVM(FakeVM):
-        def exec(self, req):
-            self.execs.append((req.path, list(req.args), req.stdin))
-            return ExecResponse(stdout=json.dumps(rows if "offset 0" in req.stdin else []))
-
-    vm = SqlVM({})
+    vm = FakeVM({
+        "/proc/payment-ledger/cust-0001/pay-0001.json": ledger_payment(1, "cust-0001", "2025-07-08T12:00:00Z", 48.2187, 16.3929),
+        "/proc/payment-ledger/cust-0001/pay-0002.json": ledger_payment(2, "cust-0001", "2025-07-08T12:06:00Z", 47.2584, 11.3896),
+        "/proc/payment-ledger/cust-0002/pay-0003.json": ledger_payment(3, "cust-0002", "2025-07-08T12:00:00Z", 48.2187, 16.3929),
+    })
     deps = TrialDeps(vm=vm, task_text="Identify the fraudulent payment records from history.")
-    _, returned = run(deps, [[("fraud_review", {})], final("pay_0, pay_1", refs=[r["record_path"] for r in rows])])
-    assert "2 payments flagged, total EUR 20.00" in returned and "/proc/payments/pay_1.json" in returned
-    assert "is_archived_basket_reference = 1" in vm.execs[0][2] and "limit 100 offset 0" in vm.execs[0][2]
-    assert deps.checks[-1]["fraud_review"] == "archived payments"
+    _, returned = run(deps, [[("fraud_review", {})], final("pay-0001, pay-0002")])
+    assert "2 payments flagged, total EUR 20.00" in returned
+    assert "/proc/payment-ledger/cust-0001/pay-0002.json" in returned and "pay-0003" not in returned.split("Why")[0]
+    assert deps.checks[-1]["loaded_from"] == "payment records" and deps.checks[-1]["payments"] == 3
+    assert not [e for e in vm.execs if e[0] == "/bin/sql"]          # files only
 
 
-def test_payment_files_fallback_when_sql_is_down():
-    from bitgn.vm.ecom.ecom_pb2 import ListResponse
-    from ecom1.agent.tools.fraud import load_archived_payments
-
-    def rec(i, t, lat, lon, archived=True):
-        return json.dumps({"id": f"pay_{i}", "basket_archived": archived, "customer_id": "c1", "store_id": "s",
-                           "amount_cents": 1000, "created_at": t, "payment_method_fingerprint": "m1",
-                           "device_fingerprint": "d1", "observed_lat": lat, "observed_lon": lon})
-
-    files = {"/proc/payments/pay_1.json": rec(1, "2025-07-08T12:00:00Z", 48.2187, 16.3929),
-             "/proc/payments/pay_2.json": rec(2, "2025-07-08T12:06:00Z", 47.2584, 11.3896),
-             "/proc/payments/pay_3.json": rec(3, "2025-07-08T12:07:00Z", 48.2187, 16.3929, archived=False),
-             "/proc/payments/README.md": "# Payments"}
-
-    class DownVM(FakeVM):
-        def exec(self, req):
-            return ExecResponse(stderr="PowerTools PROD MS SQL cluster is down. Wait 8 seconds and retry.", exit_code=1)
-
-        def list(self, req):
-            names = [p.rsplit("/", 1)[1] for p in self.files if p.startswith(req.path.rstrip("/") + "/")]
-            return ListResponse(entries=[{"name": n} for n in names])
-
-    payments, source = load_archived_payments(DownVM(files))
-    assert source == "files" and sorted(p.ref for p in payments) == ["/proc/payments/pay_1.json",
-                                                                       "/proc/payments/pay_2.json"]
-    assert [p.ref for p in fraud.review(payments).flagged] == ["/proc/payments/pay_1.json", "/proc/payments/pay_2.json"]
+def test_archived_flag_filters_when_present():
+    from ecom1.agent.tools.fraud import load_payments
+    vm = FakeVM({"/proc/payments/pay_1.json": ledger_payment(1, "c", "2025-07-08T12:00:00Z", 48.2, 16.4, True),
+                 "/proc/payments/pay_2.json": ledger_payment(2, "c", "2025-07-08T12:06:00Z", 47.3, 11.4, False)})
+    assert [p.ref for p in load_payments(TrialDeps(vm=vm, task_text="t"))] == ["/proc/payments/pay_1.json"]

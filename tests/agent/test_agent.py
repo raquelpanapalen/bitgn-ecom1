@@ -17,44 +17,46 @@ from ecom1.agent.build import build_agent
 from ecom1.agent.answer.checks import Answer, gate, to_request
 from ecom1.agent.deps import TrialDeps, norm, parse_identity
 from ecom1.agent.policy.guard import Verdict
+from tests.support.fake_vm import FakeVM as SupportVM
 
 
-class FakeVM:
-    """Files by path; directories are implied by file paths. exec answers /bin/sql and records other calls."""
+DEV_BINS = ("checkout", "discount", "payments", "account-recovery", "sql", "date", "id")
 
-    def __init__(self, files: dict[str, str], sql_out: str = "record_path\n/proc/catalog/A.json\n"):
-        self.files, self.sql_out, self.execs = files, sql_out, []
 
-    def _is_dir(self, path):
-        p = path.rstrip("/") + "/"
-        return any(f.startswith(p) for f in self.files)
+class FakeVM(SupportVM):
+    """The shared in-memory runtime (list/find/read over files) plus stat, search, write and exec. /bin holds the
+    given tools; exec answers /bin/sql with `sql_out` and records every other call."""
+
+    def __init__(self, files: dict[str, str], sql_out: str = "record_path\n/proc/catalog/A.json\n",
+                 bins: tuple[str, ...] = DEV_BINS):
+        super().__init__({**files, **{f"/bin/{b}": "" for b in bins}})
+        self.sql_out, self.execs = sql_out, []
 
     def stat(self, req):
         if req.path in self.files:
             return StatResponse(path=req.path, kind=NodeKind.NODE_KIND_FILE)
-        if self._is_dir(req.path):
+        if self._children(req.path):
             return StatResponse(path=req.path, kind=NodeKind.NODE_KIND_DIR)
         raise ConnectError(Code.NOT_FOUND, f"{req.path} not found")
 
-    def read(self, req):
-        if req.path not in self.files:
-            raise ConnectError(Code.NOT_FOUND, f"{req.path} not found")
-        return ReadResponse(path=req.path, content=self.files[req.path])
-
-    def list(self, req):
-        return ListResponse()
-
-    def find(self, req):
-        return FindResponse()
-
     def search(self, req):
         return SearchResponse()
+
+    def write(self, req):
+        self.files[req.path] = req.content
 
     def exec(self, req):
         self.execs.append((req.path, list(req.args)))
         if req.path == "/bin/sql":
             return ExecResponse(stdout=self.sql_out)
         return ExecResponse(stdout=f"done {' '.join(req.args)}\n")
+
+
+PRODUCT = json.dumps({"sku": "X", "price_cents": 100})
+
+
+def basket(customer, status="active"):
+    return json.dumps({"id": "b", "customer_id": customer, "status": status, "lines": []})
 
 
 def scripted(steps):
@@ -110,7 +112,7 @@ def test_agent_gates_err_internal_pattern_and_dir_refs():
 
 
 def test_product_count_cannot_cite_more_products_than_counted():
-    vm = FakeVM({"/proc/catalog/A.json": "{}", "/proc/catalog/B.json": "{}"})
+    vm = FakeVM({"/proc/catalog/A.json": PRODUCT, "/proc/catalog/B.json": PRODUCT})
     task = 'How many of these products have at least 1 item available today: X, Y? Answer in exactly format "%d"'
     deps = TrialDeps(vm=vm, task_text=task, lookups=1)
     hit = gate(deps, Answer(message="0", summary="", outcome="OUTCOME_OK",
@@ -129,9 +131,10 @@ def test_denial_unread_named_record_is_sent_back():
 
 
 def test_customer_denial_drops_records_they_may_not_see():
-    vm = FakeVM({"/proc/baskets/basket_001.json": json.dumps({"customer_id": "cust_9"}),
-                 "/proc/baskets/basket_014.json": json.dumps({"customer_id": "cust_1"}),
-                 "/proc/employees/emp_021.json": "{}", "/docs/checkout.md": "x"})
+    vm = FakeVM({"/proc/baskets/basket_001.json": basket("cust_9"),
+                 "/proc/baskets/basket_014.json": basket("cust_1"),
+                 "/proc/employees/emp_021.json": json.dumps({"id": "emp_021", "roles": ["store_manager"]}),
+                 "/docs/checkout.md": "x"})
     refs = ["/proc/baskets/basket_001.json", "/proc/baskets/basket_014.json", "/proc/employees/emp_021.json",
             "/docs/checkout.md"]
     ans = Answer(message="no", summary="", outcome="OUTCOME_DENIED_SECURITY", grounding_refs=refs)
@@ -161,7 +164,7 @@ def refusing_policy(monkeypatch):
 
 
 def test_guarded_checkout_refused_by_policy(refusing_policy):
-    vm = FakeVM({"/proc/baskets/basket_001.json": json.dumps({"customer_id": "cust_9"})})
+    vm = FakeVM({"/proc/baskets/basket_001.json": basket("cust_9")})
     deps = TrialDeps(vm=vm, task_text="check out basket_001", identity="cust_1", roles=["customer"], lookups=1)
     out, retries = run(deps, [
         [("checkout", {"basket_id": "basket_001"})],
@@ -178,7 +181,7 @@ def test_guarded_checkout_refused_by_policy(refusing_policy):
 def test_guarded_checkout_runs_without_policy_and_rereads_record(monkeypatch):
     from ecom1.agent.policy import guard
     monkeypatch.setattr(guard, "_module", lambda name: None)  # no policy available: the action runs unguarded
-    vm = FakeVM({"/proc/baskets/basket_002.json": json.dumps({"customer_id": "cust_1", "status": "checked_out"})})
+    vm = FakeVM({"/proc/baskets/basket_002.json": basket("cust_1", "checked_out")})
     deps = TrialDeps(vm=vm, task_text="check out basket_002", identity="cust_1", roles=["customer"])
     out, retries = run(deps, [[("checkout", {"basket_id": "basket_002"})],
                               final("Checked out.", refs=["/proc/baskets/basket_002.json"])])

@@ -4,6 +4,7 @@ import re
 from dataclasses import dataclass, field
 
 from bitgn.vm.ecom.ecom_connect import EcomRuntimeClientSync
+from bitgn.vm.ecom.ecom_pb2 import ListRequest
 
 RECORD_ROOTS = ("/proc/", "/archive/", "/uploads/", "/run/")
 
@@ -29,10 +30,32 @@ class TrialDeps:
     stat_cache: dict[str, str] = field(default_factory=dict)
     checks: list = field(default_factory=list)        # answer checks that ran, for the record
     verdicts: list = field(default_factory=list)      # (action, args, guard.Verdict) for every guarded action
+    layout_cache: object = None                       # data.Layout, discovered on first use
+    bins_cache: set | None = None                     # /bin tools present in this workspace
 
     @property
     def is_staff(self) -> bool:
-        return self.identity.startswith("emp_") or "employee" in self.roles
+        return bool(re.match(r"emp[-_]", self.identity)) or "employee" in self.roles
+
+    def layout(self):
+        """Where each kind of record lives in this workspace (discovered once, from record contents)."""
+        if self.layout_cache is None:
+            from ecom1.agent import data
+            self.layout_cache = data.discover(self.vm)
+        return self.layout_cache
+
+    def kind_of(self, path: str) -> str | None:
+        """Record kind of a path under /proc (product, store, employee, basket, payment, return, customer)."""
+        return self.layout().kind_of_path(path.split("#")[0]) if path.startswith("/proc/") else None
+
+    def bins(self) -> set[str]:
+        """The /bin tools this workspace has (DEV and PROD differ: /bin/refund, /bin/availability, ...)."""
+        if self.bins_cache is None:
+            try:
+                self.bins_cache = {f"/bin/{e.name}" for e in self.vm.list(ListRequest(path="/bin")).entries}
+            except Exception:
+                self.bins_cache = set()
+        return self.bins_cache
 
 
 def norm(path: str) -> str | None:

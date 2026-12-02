@@ -89,9 +89,12 @@ def not_requesters(deps: TrialDeps, refs: list[str]) -> list[str]:
     out = []
     for r in refs:
         p = norm(r) or ""
-        if not p.startswith("/proc/") or p.startswith(("/proc/catalog/", "/proc/stores/")):
+        if not p.startswith("/proc/"):
             continue
-        if p.startswith("/proc/employees/"):
+        kind = deps.kind_of(p)
+        if kind in ("product", "store"):
+            continue
+        if kind == "employee":
             out.append(r)
             continue
         owner = record_owner(deps, p)
@@ -158,7 +161,7 @@ def gate(deps: TrialDeps, out: Answer) -> tuple[str, str] | None:
                 "Put the token at the start of the message.")
     if PRODUCT_COUNT_Q.search(task) and once("count_refs"):
         n = message_number(fix_pattern(spec, out.message) if spec.regex else out.message)
-        products = [r for r in out.grounding_refs if (norm(r) or "").startswith("/proc/catalog/")]
+        products = [r for r in out.grounding_refs if deps.kind_of(norm(r) or "") == "product"]
         if n is not None and len(products) > n:
             return ("count_refs", f"Your answer counts {n} product(s) but cites {len(products)} product records. "
                     "Cite only the products that satisfy the question (the ones you counted), never ones you ruled "

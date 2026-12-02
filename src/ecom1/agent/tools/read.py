@@ -163,3 +163,38 @@ def find_products(ctx: RunContext[TrialDeps], text: str) -> str:
     out = catalog.render(matches)
     _see(ctx.deps, out)
     return out
+
+
+def _store_record(deps: TrialDeps, store: str):
+    """(path, record) for a store given its record path or its id."""
+    from ecom1.agent import data
+    if store.startswith("/"):
+        rec = data.read_json(deps.vm, store)
+        return (store, rec) if rec else None
+    return data.find_record(deps.vm, store, "store")
+
+
+@read_tools.tool
+def availability(ctx: RunContext[TrialDeps], store: str, skus: list[str]) -> str:
+    """Same-day availability of SKUs at one store: max(on_hand - reserved, 0); a SKU the store does not list is 0.
+    `store` is the store's record path or id. Cite the store record (and the products) your answer rests on."""
+    deps = ctx.deps
+    found = _store_record(deps, store)
+    path = found[0] if found else store
+    deps.lookups += 1
+    if "/bin/availability" in deps.bins() and found:
+        res = deps.vm.exec(ExecRequest(path="/bin/availability", args=[path, *skus]))
+        deps.seen.add(path)
+        return f"/bin/availability {path} {' '.join(skus)}\n{exec_text(res)}"
+    if not found:
+        return f"no store record for {store!r}: give its record path or exact id"
+    from ecom1.agent import data
+    inventory = data.field(found[1], "inventory")
+    if inventory is None:
+        return (f"{path} carries no inventory and this workspace has no /bin/availability: inventory lives in the "
+                f"SQL projection here (store_inventory).")
+    stock = {i.get("sku"): max(int(i.get("on_hand", 0)) - int(i.get("reserved", 0)), 0) for i in inventory}
+    deps.seen.add(path)
+    deps.read.add(path)
+    rows = "\n".join(f"{s}\t{stock.get(s, 0)}" for s in skus)
+    return f"availability at {path} (from its inventory: on_hand - reserved)\nsku\tavailable\n{rows}"

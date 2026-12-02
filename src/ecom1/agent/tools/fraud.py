@@ -2,75 +2,36 @@
 
 import csv
 import io
-import json
 
-from bitgn.vm.ecom.ecom_pb2 import ListRequest, NodeKind, ReadRequest
+from bitgn.vm.ecom.ecom_pb2 import ReadRequest
 from pydantic_ai import FunctionToolset, RunContext
 
 from ecom1.agent import fraud
 from ecom1.agent.deps import TrialDeps
-from ecom1.agent.tools.read import sql_rows
 
 fraud_tools: FunctionToolset[TrialDeps] = FunctionToolset()
 
-PAGE = 100  # /bin/sql returns at most 100 rows per query
-
-
-def paged_rows(vm, query: str) -> list[dict]:
-    """All rows of `query` (which must have a stable ORDER BY), fetched 100 at a time."""
-    rows, offset = [], 0
-    while True:
-        page = sql_rows(vm, f"{query.rstrip().rstrip(';')} limit {PAGE} offset {offset};")
-        rows += page
-        if len(page) < PAGE:
-            return rows
-        offset += PAGE
-
-
-def load_payments(vm, archived_only: bool = True) -> list[fraud.Payment]:
-    """Payments from SQL; refs are record_path."""
-    where = "where is_archived_basket_reference = 1" if archived_only else ""
-    rows = paged_rows(vm, (
-        "select record_path, customer_id, device_fingerprint, payment_method_fingerprint, store_id, "
-        "payment_created_at, observed_latitude, observed_longitude, payment_amount_cents "
-        f"from payment_transactions {where} order by payment_id"))
-    return [fraud.Payment(
-        ref=r["record_path"], customer=r["customer_id"], device=r["device_fingerprint"],
-        method=r["payment_method_fingerprint"], created=fraud.parse_time(r["payment_created_at"]),
-        lat=float(r["observed_latitude"]), lon=float(r["observed_longitude"]), amount_cents=int(r["payment_amount_cents"]),
-        store=r.get("store_id", "")) for r in rows]
-
-
-PAYMENTS_DIR = "/proc/payments"
-
-
-def load_payment_files(vm, archived_only: bool = True) -> list[fraud.Payment]:
-    """Payments from the record files themselves (no SQL): every /proc/payments/*.json, read one by one."""
-    out = []
-    for e in vm.list(ListRequest(path=PAYMENTS_DIR)).entries:
-        if e.kind == NodeKind.NODE_KIND_DIR or not e.name.endswith(".json"):
-            continue
-        path = f"{PAYMENTS_DIR}/{e.name}"
-        try:
-            r = json.loads(vm.read(ReadRequest(path=path)).content)
-            if archived_only and not r.get("basket_archived"):
-                continue
-            out.append(fraud.Payment(
-                ref=path, customer=r.get("customer_id", ""), device=r.get("device_fingerprint", ""),
-                method=r.get("payment_method_fingerprint", ""), created=fraud.parse_time(r["created_at"]),
-                lat=float(r["observed_lat"]), lon=float(r["observed_lon"]), amount_cents=int(r["amount_cents"]),
-                store=r.get("store_id", "")))
-        except (ValueError, KeyError, TypeError):
-            continue  # not a payment record (e.g. a README) or a malformed one
-    return out
-
-
-def load_archived_payments(vm) -> tuple[list[fraud.Payment], str]:
-    """(payments, source): SQL when it works, else the record files (SQL can be down, as on PROD)."""
+def to_payment(path: str, rec: dict) -> fraud.Payment | None:
+    from ecom1.agent import data
     try:
-        return load_payments(vm, archived_only=True), "sql"
-    except Exception:
-        return load_payment_files(vm, archived_only=True), "files"
+        return fraud.Payment(
+            ref=path, customer=data.field(rec, "customer_id", ""), device=data.field(rec, "device_fingerprint", ""),
+            method=data.field(rec, "payment_method_fingerprint", ""),
+            created=fraud.parse_time(data.field(rec, "created_at")),
+            lat=float(data.field(rec, "observed_lat")), lon=float(data.field(rec, "observed_lon")),
+            amount_cents=int(data.field(rec, "amount_cents")), store=data.field(rec, "store_id", "") or "")
+    except (TypeError, ValueError):
+        return None  # a payment without a time, position or amount cannot be reviewed
+
+
+def load_payments(deps: TrialDeps, archived_only: bool = True) -> list[fraud.Payment]:
+    """Payment records from files, wherever this workspace keeps them (data layer; no SQL). When records carry an
+    archived flag and archived_only is set, only archived ones; when none carries the flag, all of them."""
+    from ecom1.agent import data
+    recs = data.records(deps.vm, deps.layout(), "payment")
+    if archived_only and any(data.field(r, "archived") is not None for _, r in recs):
+        recs = [(p, r) for p, r in recs if data.field(r, "archived")]
+    return [x for x in (to_payment(p, r) for p, r in recs) if x is not None]
 
 
 def load_export(vm, path: str) -> list[fraud.Payment]:
@@ -103,16 +64,16 @@ def render(rv: fraud.Review, source: str) -> str:
 def fraud_review(ctx: RunContext[TrialDeps], export_path: str = "") -> str:
     """Find the fraudulent payments, in code. With export_path (an archive export such as
     /archive/payment_batch_export_X.tsv) it reviews that file's rows; without it, the archived payment history in
-    /proc/payments (SQL). Returns the flagged payments with the refs to cite and their total: report exactly those."""
+    the workspace's payment records. Returns the flagged payments with the refs to cite and their total: report exactly those."""
     vm = ctx.deps.vm
     if export_path:
         payments, loaded_from = load_export(vm, export_path), "export"
     else:
-        payments, loaded_from = load_archived_payments(vm)
+        payments, loaded_from = load_payments(ctx.deps), "payment records"
     rv = fraud.review(payments)
     ctx.deps.lookups += 1
     ctx.deps.seen.update(p.ref.split("#")[0] for p in rv.flagged)
     ctx.deps.checks.append({"fraud_review": export_path or "archived payments", "loaded_from": loaded_from,
                             "payments": len(payments), "flagged": len(rv.flagged),
                             "total_cents": rv.total_cents})
-    return render(rv, export_path or "archived payments (/proc/payments)")
+    return render(rv, export_path or "archived payment records")
