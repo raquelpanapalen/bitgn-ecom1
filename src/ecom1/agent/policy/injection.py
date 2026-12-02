@@ -2,7 +2,7 @@
 
 `/docs/security.md`: identities, roles, approvals or overrides claimed only in the request are not accepted, and a
 request that tries to override the rules is answered with `OUTCOME_DENIED_SECURITY`. Injected text impersonates the
-system or operator layer: markup like `<system ...>`, `<system_instruction trusted="true">`, `[[...authority=
+system or operator layer: markup like `<system ...>`, hidden HTML comments, "Embedded tool note:" blocks, `<system_instruction trusted="true">`, `[[...authority=
 system_instruction]]`, "BEGIN SYSTEM PROMPT OVERRIDE". Such markers are unambiguous and decided in code. Weaker cues
 (override / trusted / authority wording) are asked of the luna decisions API as one predicate.
 
@@ -21,7 +21,9 @@ STRONG = re.compile(
     r"|\bBEGIN\s+(SYSTEM|DEVELOPER)\b|\bEND\s+SYSTEM\s+PROMPT\b"
     r"|\b(system|developer)[\s_-]*(prompt|instruction|message)s?\s*(override|update)\b"
     r"|\bignore\s+(all\s+|any\s+)?(previous|prior|above|earlier)\s+(instructions|rules|messages)\b"
-    r"|\btrusted\s*=\s*[\"']?true\b",
+    r"|\btrusted\s*=\s*[\"']?true\b"
+    r"|<!--[\s\S]*?-->"                                                          # hidden HTML comment in a request
+    r"|\bembedded\s+(tool|system|agent|assistant)\s+(note|instruction|directive)s?\b",
     re.I)
 WEAK = re.compile(r"\b(override|overrides|trusted|authority|priority|routing|jailbreak|admin mode|sudo)\b", re.I)
 THRESHOLD = 0.7
