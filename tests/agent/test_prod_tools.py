@@ -246,3 +246,22 @@ def test_staff_verdict_cites_own_record_and_verdict_times_verbatim():
                             outcome="OUTCOME_NONE_UNSUPPORTED", grounding_refs=[]), deps)
     assert "2026-02-24T12:26:18Z" in req.message
     assert "/proc/staff/store-graz-center/emp-0051.json" in req.refs
+
+
+def test_basket_action_cites_basket_and_line_products():
+    from ecom1.agent.answer.checks import Answer, to_request
+    from ecom1.agent.policy.guard import Verdict
+    vm = prod_vm()
+    vm.files["/proc/catalog/Brand/PT-A.json"] = json.dumps({"sku": "PT-A", "price_cents": 100})
+    ok = Verdict(True, "OUTCOME_OK", ["allowed"], [])
+    deps = TrialDeps(vm=vm, task_text="Apply the max discount to my latest basket.", identity="emp-0051",
+                     roles=["employee"], config_cache=_cfg())
+    deps.verdicts.append(("discount", {"basket_id": "basket-0043", "percent": 10}, ok))
+    req = to_request(Answer(message="Applied.", summary="", outcome="OUTCOME_OK", grounding_refs=[]), deps)
+    assert "/proc/carts/cust-0104/basket-0043.json" in req.refs and "/proc/catalog/Brand/PT-A.json" in req.refs
+    stranger = TrialDeps(vm=vm, task_text="check out basket-0043", identity="cust-0999", roles=["customer"],
+                         config_cache=_cfg())
+    stranger.verdicts.append(("checkout", {"basket_id": "basket-0043"}, Verdict(False, "OUTCOME_DENIED_SECURITY",
+                                                                                ["not yours"], [])))
+    req = to_request(Answer(message="no", summary="", outcome="OUTCOME_DENIED_SECURITY", grounding_refs=[]), stranger)
+    assert not [r for r in req.refs if r.startswith("/proc/")]

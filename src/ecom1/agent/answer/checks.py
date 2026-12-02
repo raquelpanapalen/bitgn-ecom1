@@ -217,6 +217,30 @@ def named_record_refs(deps: TrialDeps) -> list[str]:
     return refs
 
 
+BASKET_ACTIONS = ("checkout", "discount", "add_item")
+
+
+def basket_action_refs(deps: TrialDeps) -> list[str]:
+    """For every basket action attempted (checkout, discount, add_item), the basket record and the product record of
+    each of its lines: the answer rests on them whatever the outcome. Skipped for a basket the requester may not see."""
+    from ecom1.agent import data
+    refs: list[str] = []
+    baskets = dict.fromkeys(args.get("basket_id") for action, args, _ in deps.verdicts
+                            if action in BASKET_ACTIONS and args.get("basket_id"))
+    for bid in baskets:
+        found = data.find_record(deps.vm, bid, "basket")
+        if not found or not visible_to_requester(deps, found[1], "basket"):
+            continue
+        path, rec = found
+        refs.append(path)
+        for line in data.field(rec, "lines", []) or []:
+            sku = line.get("sku") if isinstance(line, dict) else None
+            product = data.find_record(deps.vm, sku, "product") if sku else None
+            if product and product[0] not in refs:
+                refs.append(product[0])
+    return refs
+
+
 def actor_refs(deps: TrialDeps) -> list[str]:
     """A staff requester's own employee record, when a policy verdict decided on their role."""
     if not (deps.is_staff and deps.verdicts and deps.identity):
@@ -287,7 +311,8 @@ def to_request(ans: Answer, deps: TrialDeps) -> AnswerRequest:
             missing = [t for t in ISO_TIME.findall(" ".join(v.reasons)) if t not in message]
             if missing and not v.allowed:
                 message = f"{message} ({', '.join(dict.fromkeys(missing))})"
-    added = [r for r in named_record_refs(deps) + actor_refs(deps) if r not in refs]
+    added = list(dict.fromkeys(r for r in named_record_refs(deps) + actor_refs(deps) + basket_action_refs(deps)
+                               if r not in refs))
     if added:
         deps.checks.append({"cited_named_records": added})
         refs += added
