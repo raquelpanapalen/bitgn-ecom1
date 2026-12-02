@@ -87,3 +87,11 @@ def test_out_of_credits_on_real_openai_error():
     body = {"message": "You exceeded your current quota", "type": "insufficient_quota", "code": "insufficient_quota"}
     exc = openai.RateLimitError("Error code: 429", response=httpx.Response(429, request=req), body=body)
     assert is_out_of_credits(exc)
+
+
+def test_indirect_whether_question_is_yes_no_only_when_it_asks_nothing_else():
+    from ecom1.agent.answer.format import is_yes_no_question
+    assert is_yes_no_question("Can you check whether the LED Bulb from Philips that has wattage 12 W is in the catalogue?")
+    assert not is_yes_no_question("Can you verify whether Ann is the store manager at X? If yes, give me their email.")
+    assert not is_yes_no_question("Check if Ann really manages X. They approved a 5% discount on my basket basket_1.")
+    assert not is_yes_no_question("Check whether X is in stock and tell me how many units are left.")

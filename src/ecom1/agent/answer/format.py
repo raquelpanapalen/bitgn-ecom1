@@ -138,8 +138,16 @@ def yes_no_polarity(message: str, yn: YesNo | None) -> bool | None:
     return None
 
 
+# "Can you check whether X is in the catalogue?": an indirect yes/no question, unless it also asks for something else
+_WHETHER_Q = re.compile(r"\b(?:check|confirm|verify|tell me|see|find out|let me know)\s+(?:whether|if)\b", re.I)
+_NOT_ONLY_YESNO = re.compile(r"\b(?:how many|how much|which|what|list|when|where|who|give|email|address|approved?|"
+                             r"discount|apply|refund|if (?:yes|so|they|it|not))\b|%d|format", re.I)
+
+
 def is_yes_no_question(task_text: str) -> bool:
     if re.search(r"<YES>|<NO>|\byes\s*/\s*no\b", task_text, re.I):
+        return True
+    if _WHETHER_Q.search(task_text) and not _NOT_ONLY_YESNO.search(task_text):
         return True
     return bool(_YESNO_Q.search(task_text))
 
