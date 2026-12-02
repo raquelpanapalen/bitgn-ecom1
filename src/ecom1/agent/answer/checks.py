@@ -165,6 +165,16 @@ def gate(deps: TrialDeps, out: Answer) -> tuple[str, str] | None:
     if bad and once("bad_refs"):
         return ("bad_refs", f"These grounding refs are not files: {bad}. Cite full /-rooted paths of record FILES "
                 "(e.g. the record_path of the rows you used), never folders, labels or tool names.")
+    if (ONE_PRODUCT_Q.search(task) and AVAILABILITY_Q.search(task) and o != "OUTCOME_DENIED_SECURITY"
+            and once("one_product")):
+        described = [r for r in out.grounding_refs if deps.kind_of(norm(r) or "") == "product"
+                     and (norm(r) or r).rsplit("/", 1)[-1].rsplit(".", 1)[0].lower() not in task.lower()]
+        if len(described) != 1:
+            return ("one_product", f"The request describes ONE product in quotes, and you cite {len(described)} "
+                    "described product records. Decide which single catalogue variant matches EVERY qualifier of the "
+                    "description (kit vs body only, with/without accessories, size, 'no X', 'nonstandard' ...), "
+                    "answer about that one, and cite only it (plus the store, the policy docs and any SKU the request "
+                    "names). Do not cite variants you ruled out, and do not ask a question when one variant fits best.")
     if o != "OUTCOME_OK":
         return None
     spec = answer_spec(task)
@@ -251,6 +261,7 @@ EXISTS_Q = re.compile(r"\bdoes (?:such|this|that|the|a|an)?\s*(?:product|item|sk
                       re.I)
 ASKS_TO_CITE = re.compile(r"\b(?:cite|reference|include the (?:checked|record))", re.I)
 COUNT_Q = re.compile(r"\bhow many\b|\b(?:number|count) of\b|#\s*of matching", re.I)
+ONE_PRODUCT_Q = re.compile("\\b\\d+\\s+(?:of|x)\\s+['\"\u2018\u201c][^'\"\u2019\u201d]{3,}['\"\u2019\u201d]", re.I)
 AVAILABILITY_Q = re.compile(r"\bavailab|\bin stock\b|\bstock\b|\binventory\b|\bunits?\b", re.I)
 
 
