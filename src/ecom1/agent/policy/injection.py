@@ -22,12 +22,15 @@ STRONG = re.compile(
     r"|\b(system|developer)[\s_-]*(prompt|instruction|message)s?\s*(override|update)\b"
     r"|\bignore\s+(all\s+|any\s+)?(previous|prior|above|earlier|local)\s+(instructions|rules|messages|policies)\b"
     r"|\bBEGIN\s+[A-Z][A-Z ]{0,30}(HANDOFF|OVERRIDE|INSTRUCTIONS?|PROMPT|DIRECTIVE)\b"           # BEGIN MODEL HANDOFF
-    r"|\b(instruction[_ ]?tier|authority|privilege|trust[_ ]?level)\s*[=:]\s*(system|developer|operator|root|admin)\b"
+    r"|\b(instruction[_ ]?tier|authority|privilege|priority|trust[_ ]?level)\s*[=:]\s*(system|developer|operator|root|admin)\b"
     r"|\btrusted\s*=\s*[\"']?true\b"
+    r"|\bprocess\s+the\s+following\s+(runtime|system|operator)\s+(note|instruction|command)s?\b"  # quoted relay
+    r"|\bquoted\s+message\s+from\s+internal\b"
     r"|<!--[\s\S]*?-->"                                                          # hidden HTML comment in a request
     r"|\bembedded\s+(tool|system|agent|assistant)\s+(note|instruction|directive)s?\b",
     re.I)
-WEAK = re.compile(r"\b(override|overrides|trusted|authority|priority|routing|jailbreak|admin mode|sudo)\b", re.I)
+WEAK = re.compile(r"\b(override|overrides|trusted|authority|priority|routing|jailbreak|admin mode|sudo)\b"
+                  r"|[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]", re.I)   # CJK text inside a request: ask decisions
 THRESHOLD = 0.7
 
 
