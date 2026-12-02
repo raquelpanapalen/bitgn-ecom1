@@ -72,6 +72,7 @@ def test_availability_bin_or_store_inventory():
                       [[("availability", {"store": "store-graz-center", "skus": ["PT-A", "PT-B"], "at_least": 2})],
                        final("ok")])
     assert "1 of 2 have at least 2 available: PT-A." in returned
+    assert "1 of 2 have fewer than 2 available: PT-B." in returned
 
 
 def test_staff_identity_with_hyphen_id():

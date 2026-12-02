@@ -221,16 +221,18 @@ def _availability_text(head: str, skus: list[str], stock: dict[str, int], at_lea
     out = f"{head}\nsku\tavailable\n{rows}"
     if at_least:
         ok = [s for s in skus if stock.get(s, 0) >= at_least]
-        out += (f"\n{len(ok)} of {len(skus)} have at least {at_least} available: {', '.join(ok) or 'none'}. "
-                f"Count and cite only these.")
+        low = [s for s in skus if s not in ok]
+        out += (f"\n{len(ok)} of {len(skus)} have at least {at_least} available: {', '.join(ok) or 'none'}."
+                f"\n{len(low)} of {len(skus)} have fewer than {at_least} available: {', '.join(low) or 'none'}."
+                f"\nCount and cite the side the question asks for.")
     return out
 
 
 @read_tools.tool
 def availability(ctx: RunContext[TrialDeps], store: str, skus: list[str], at_least: int = 0) -> str:
     """Same-day availability of SKUs at one store: max(on_hand - reserved, 0); a SKU the store does not list is 0.
-    `store` is the store's record path or id. With `at_least`, also says which SKUs have at least that many (count
-    those). Cite the store record (and the products) your answer rests on."""
+    `store` is the store's record path or id. With `at_least` (the threshold N of an "at least N" or "fewer
+    than N" question), it also splits the SKUs into those with at least N and those with fewer. Cite the store record (and the products) your answer rests on."""
     deps = ctx.deps
     found = _store_record(deps, store)
     path = found[0] if found else store

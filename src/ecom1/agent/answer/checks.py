@@ -544,6 +544,21 @@ def drop_unnamed_of_target_kind(deps: TrialDeps, refs: list[str]) -> list[str]:
     return kept
 
 
+EUR_AMOUNT = re.compile(r"EUR\s*-?\d[\d.,']*")
+
+
+def fraud_total_message(deps: TrialDeps, outcome: str, message: str) -> str:
+    """The fraud total is computed in code: an EUR amount in the message is the review's total, written EUR %d.%02d."""
+    totals = [c["total_cents"] for c in deps.checks if isinstance(c, dict) and "fraud_review" in c]
+    if outcome != "OUTCOME_OK" or not totals or not EUR_AMOUNT.search(message):
+        return message
+    from ecom1.agent.fraud import eur
+    fixed = EUR_AMOUNT.sub(eur(totals[-1]), message, count=1)
+    if fixed != message:
+        deps.checks.append({"fraud_total_message": fixed})
+    return fixed
+
+
 def to_request(ans: Answer, deps: TrialDeps) -> AnswerRequest:
     """Message in the requested shape; refs: only existing files, security.md on denials, and on a customer's or
     guest's denial none of the records they may not see. Nothing else is added (extra records score invalid)."""
@@ -597,6 +612,7 @@ def to_request(ans: Answer, deps: TrialDeps) -> AnswerRequest:
     refs = drop_unlinked_after_basket_action(deps, ans.outcome, refs)
     refs = crosslist_answer_refs(deps, refs)
     refs = inventory_export_refs(deps, refs)
+    message = fraud_total_message(deps, ans.outcome, message)
     timed = exact_times(deps, message)
     if timed != message:
         deps.checks.append({"exact_times": timed})

@@ -130,3 +130,12 @@ def test_archived_flag_filters_when_present():
     vm = FakeVM({"/proc/payments/pay_1.json": ledger_payment(1, "c", "2025-07-08T12:00:00Z", 48.2, 16.4, True),
                  "/proc/payments/pay_2.json": ledger_payment(2, "c", "2025-07-08T12:06:00Z", 47.3, 11.4, False)})
     assert [p.ref for p in load_payments(TrialDeps(vm=vm, task_text="t"))] == ["/proc/payments/pay_1.json"]
+
+
+def test_fraud_total_is_written_by_code():
+    from ecom1.agent.answer.checks import fraud_total_message
+    deps = TrialDeps(vm=FakeVM({}), task_text="t")
+    deps.checks.append({"fraud_review": "/archive/x.tsv", "total_cents": 2269600})
+    assert fraud_total_message(deps, "OUTCOME_OK", "EUR 226.96") == "EUR 22696.00"
+    assert fraud_total_message(deps, "OUTCOME_OK", "EUR 22696.00") == "EUR 22696.00"
+    assert fraud_total_message(deps, "OUTCOME_NONE_CLARIFICATION", "EUR 1.00") == "EUR 1.00"
