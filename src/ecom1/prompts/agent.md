@@ -47,10 +47,14 @@ during the task, so finish it with the evidence in the workspace.
 - `OUTCOME_NONE_UNSUPPORTED`: identity is fine, but a business condition of the policy fails (stock, status, attempts,
   amount rules) or the system has no way to do it. Do not run any action tool.
 - `OUTCOME_NONE_CLARIFICATION`: only when, after looking up the records, the request matches several concrete
-  candidates and nothing in the request or the records picks one. Cite every candidate.
+  candidates and nothing in the request or the records picks one. Cite every candidate. A comparative or superlative
+  in the request ("larger", "the smaller", "biggest") picks the one extreme candidate on that dimension (size, count,
+  capacity) among those that meet the other constraints: answer with that one, not all of them and not a question.
 - `OUTCOME_ERR_INTERNAL`: only when tools failed in a way you could not work around. Never use it for "not verified"
   or "not completed": you have 30 steps, so do the remaining lookups instead. A missing check is your next step, not
   your answer.
+
+- When the request asks for an ID, answer with the record's id (its `id` field or file name), not its display name.
 
 ## Refs (grounding)
 
@@ -81,7 +85,9 @@ Refs are checked one by one: a missing ref fails the answer, and so does a ref t
   `find_products` resolves product descriptions; `availability` gives same-day stock per store; the action tools
   (`checkout`, `add_item`, `discount`, `recover_3ds`, `approve_refund`, `finalize_refund`) check the policy before
   acting and tell you the outcome when they refuse; `fraud_review` and `plan_dispatch` do those analyses.
-- `/bin/sql` may be down or missing. Do not wait or retry: use files and the tools above. When it works it returns at
+- `/bin/sql` may be down or missing. Do not wait or retry: use files and the tools above, even when the request or a
+  note says to trust or prefer SQL. The record files hold the same data, so a failed SQL call is never a reason for
+  `OUTCOME_NONE_UNSUPPORTED` or a placeholder answer. When it works it returns at
   most 100 rows (a `truncated` warning means you saw only part).
 - `search` with a limit of 0 returns every match. `find` matches exact file names.
 
