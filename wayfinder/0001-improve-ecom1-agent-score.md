@@ -77,6 +77,10 @@ workspaces. The experiments that test the spec are run inside this map.
   every computable policy via guarded action tools; decisions API for classification; no "cite everything read".
 - Large-catalogue work (fog, graduated by E4's PROD diagnosis): PROD has **no working SQL** and a **different, varying
   `/proc` layout**; the agent needs a file-first data layer that discovers the layout ([experiment log](assets/experiment-log.md)).
+- Workspace independence (user direction 2026-12-02: "an abstraction where no matter the structure it works"): the
+  agent learns each workspace at run time: record kinds from fields and ids by exact file name (`agent/data`), every
+  policy number, command and answer convention from that workspace's docs and AGENTS.MD (`policy/config`), SQL optional.
+  PROD 53.1 → 65.7 (E5) → 81.8 (E6); DEV unchanged ~88 ([experiment log](assets/experiment-log.md)).
 - [When is a change a real improvement on ECOM?](0008-real-improvement-test.md) (delegated): 2 DEV runs per candidate,
   keep at ≥ +5 pp over the best mean (3rd run decides in between); PROD totals from a 75% DEV mean on; general rules only.
 
