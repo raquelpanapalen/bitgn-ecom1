@@ -57,7 +57,7 @@ def test_agents_conventions_and_roles():
                               "/docs/catalogue-lookup.md": "quote all matches and relevant references, mentioned SKUs\n\n"
                                                           "Except if user says something like \"find me X but not Y\", then don't quote that Y."}),
                       use_decisions=False)
-    assert (cfg.yes_token, cfg.no_token) == ("TRUE(1)", "FALSE(0)")
+    assert (cfg.yes_token, cfg.no_token, cfg.yes_no_exact) == ("TRUE(1)", "FALSE(0)", True)
     assert cfg.cite_mentioned_skus and cfg.cite_clarify_candidates and cfg.skip_excluded_skus
     assert data.normalize_roles(["RoleEmployee", "RoleDiscountManager", "refund_manager"]) == \
         ["employee", "discount_manager", "refund_manager"]

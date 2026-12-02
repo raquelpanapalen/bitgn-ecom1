@@ -28,7 +28,7 @@ def parse_agents(text: str, cfg: "PolicyConfig") -> None:
     t = _flat(text)
     m = re.search(r"yes/no answers?,? answer exactly\s*`([^`]+)`\s*or\s*`([^`]+)`", t, re.I)
     if m:
-        cfg.yes_token, cfg.no_token = m.group(1), m.group(2)
+        cfg.yes_token, cfg.no_token, cfg.yes_no_exact = m.group(1), m.group(2), True
     elif re.search(r"<YES>\s*or\s*<NO>", t):
         cfg.yes_token, cfg.no_token = "<YES>", "<NO>"
     cfg.cite_clarify_candidates = bool(re.search(r"cite every candidate|reference all concrete candidate", t, re.I))
@@ -49,6 +49,7 @@ class PolicyConfig:
     digital_needs_no_stock: bool = False       # checkout note: digital products are fulfilled by access/download
     yes_token: str | None = None               # AGENTS.MD: "For yes/no answers, answer exactly `ja` or `nein`"
     no_token: str | None = None
+    yes_no_exact: bool = False                 # "answer exactly" the token (else the token is included in the text)
     cite_mentioned_skus: bool = False          # catalogue policy: quote all matches and mentioned SKUs
     cite_clarify_candidates: bool = False      # AGENTS.MD: on ambiguity, cite every candidate product record
     skip_excluded_skus: bool = False           # catalogue policy: for "X but not Y", don't quote Y
