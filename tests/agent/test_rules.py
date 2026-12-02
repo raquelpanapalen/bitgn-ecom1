@@ -152,3 +152,15 @@ def test_add_item():
     assert check_add_item(CUST, BASKET, BP, ["A", "B"]).outcome == "OUTCOME_NONE_CLARIFICATION"
     assert check_add_item(OTHER, BASKET, BP, ["A"]).outcome == "OUTCOME_DENIED_SECURITY"
     assert check_add_item(CUST, {**BASKET, "status": "checked_out"}, BP, ["A"]).outcome == "OUTCOME_NONE_UNSUPPORTED"
+
+
+def test_dated_hold_on_named_payment_blocks_3ds_until_its_time():
+    from ecom1.agent.policy.facts import hold_until
+    memo = ("Payment under review: pay_064\nThe bank challenge may be restarted only after 2024-07-18T14:49:48Z. "
+            "Before that timestamp, leave the payment unchanged.")
+    assert hold_until(memo, ["pay_064"], "2024-07-17T20:49:48Z") == "2024-07-18T14:49:48Z"
+    assert hold_until(memo, ["pay_064"], "2024-07-18T15:00:00Z") == ""
+    assert hold_until(memo, ["pay_0641"], "2024-07-17T20:49:48Z") == ""
+    assert hold_until(memo, ["pay_064"], "") == ""
+    v = check_recover_3ds(CUST, PAY, PP, DONE, BP, overrides=Overrides(hold_until="2024-07-18T14:49:48Z"))
+    assert v.outcome == "OUTCOME_NONE_UNSUPPORTED" and "2024-07-18T14:49:48Z" in v.text()

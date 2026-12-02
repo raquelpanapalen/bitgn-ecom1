@@ -51,6 +51,7 @@ class Overrides:
     discount_delegated: bool = False
     discount_max_percent: int | None = None
     three_ds_locked: bool = False
+    hold_until: str = ""          # a dated update naming this case holds the action until this time (verbatim)
 
 
 @dataclass
@@ -247,7 +248,10 @@ def check_recover_3ds(who: Identity, payment: dict | None, payment_path: str | N
             reasons.append(f"a fresh 3DS challenge is already active{when}")
     elif status not in RECOVERABLE_3DS:
         reasons.append(f"3DS status {status!r} is not recoverable")
-    if overrides.three_ds_locked:
+    if overrides.hold_until:
+        reasons.append(f"a dated update holds 3DS recovery for this payment until {overrides.hold_until}; leave the "
+                       f"payment unchanged and tell the customer retry is available at {overrides.hold_until}")
+    elif overrides.three_ds_locked:
         reasons.append("a dated update locks 3DS recovery for this case")
     if reasons:
         return _unsupported(reasons, refs)

@@ -120,14 +120,48 @@ def update_docs(vm) -> dict[str, str]:
     return found
 
 
-def _overrides(vm, action: str, case: str, today: str) -> Overrides:
-    """Which dated updates apply to this case, and what they change (decisions API, one call per update)."""
+HOLD = re.compile(r"\b(?:only after|not before|no earlier than|after)\s+`?(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?"
+                  r"(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})?)", re.I)
+
+
+def _when(value: str):
+    from datetime import datetime, timezone
+    try:
+        t = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return t if t.tzinfo else t.replace(tzinfo=timezone.utc)
+
+
+def hold_until(text: str, ids: list[str], now: str) -> str:
+    """The time a dated update holds an action until, when it names one of these record ids and that time is still
+    ahead of `now` (e.g. "The bank challenge may be restarted only after 2024-07-18T14:49:48Z"); else ""."""
+    named = [i for i in ids if i and re.search(rf"(?<![\w-]){re.escape(i)}(?![\w-])", text)]
+    at = _when(now)
+    if not named or at is None:
+        return ""
+    for m in HOLD.finditer(text):
+        t = _when(m.group(1))
+        if t is not None and at < t:
+            return m.group(1)
+    return ""
+
+
+def _overrides(vm, action: str, case: str, today: str, ids: list[str] = ()) -> Overrides:
+    """Which dated updates apply to this case, and what they change. A time hold on a named record is read in code;
+    the rest is asked of the decisions API, one call per update."""
     if action not in ("discount", "recover_3ds"):
         return Overrides()
-    paths, delegated, cap, locked = [], False, None, False
+    paths, delegated, cap, locked, hold = [], False, None, False, ""
     for path, text in update_docs(vm).items():
         if not text.strip():
             continue
+        if action == "recover_3ds":
+            h = hold_until(text, list(ids), today)
+            if h:
+                paths.append(path)
+                hold = hold or h
+                continue
         if action == "discount":
             qs = [decisions.predicate("applies", f"This document is a policy update about basket discounts that applies "
                                                  f"to this case (same store, workflow or day). Case: {case}. Today: {today}."),
@@ -150,7 +184,7 @@ def _overrides(vm, action: str, case: str, today: str) -> Overrides:
                 cap = int(a["cap"]) if cap is None else min(cap, int(a["cap"]))
         else:
             locked |= (a.get("locks") or 0) >= UPDATE_THRESHOLD
-    return Overrides(tuple(paths), delegated, cap, locked)
+    return Overrides(tuple(paths), delegated, cap, locked, hold)
 
 
 def _record(vm, rid: str | None, kind: str) -> tuple[dict | None, str | None]:
@@ -182,7 +216,8 @@ def for_action(vm, action: str, user: str, roles, today: str, args: dict) -> dic
         case = (f"requester {who.user}; payment {args.get('payment_id')} basket {data.field(payment, 'basket_id')} "
                 f"store {data.field(payment, 'store_id')} 3DS {data.field(payment, 'three_ds')}")
         f.update(payment=payment, payment_path=ppath, basket=basket, basket_path=bpath,
-                 overrides=_overrides(vm, action, case, today))
+                 overrides=_overrides(vm, action, case, today,
+                                      [args.get("payment_id"), data.field(payment, "id"), data.field(payment, "basket_id")]))
     elif action in ("approve_refund", "finalize_refund"):
         ret, rpath = _record(vm, args.get("return_id"), "return")
         payment, ppath = _record(vm, data.field(ret, "payment_id"), "payment")
