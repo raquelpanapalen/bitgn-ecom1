@@ -163,3 +163,21 @@ def test_sql_truncation_is_flagged():
     out = annotate_output(Req_Exec(tool="exec", path="/bin/sql", stdin="select"),
                           "/bin/sql\n...\nwarning: result truncated at 100 rows")
     assert "INCOMPLETE" in out
+
+
+def test_out_of_credits_detection():
+    from ecom1.agent.v1 import OutOfCredits, is_out_of_credits
+    exc = RuntimeError("Error code: 429 - You have no credits remaining. Add credits to continue using the API")
+    assert is_out_of_credits(exc)
+    assert not is_out_of_credits(RuntimeError("Error code: 429 - Rate limit reached for requests"))
+    assert not issubclass(OutOfCredits, Exception)
+
+
+def test_out_of_credits_on_real_openai_error():
+    import httpx
+    import openai
+    from ecom1.agent.v1 import is_out_of_credits
+    req = httpx.Request("POST", "https://api.openai.com/v1/chat/completions")
+    body = {"message": "You exceeded your current quota", "type": "insufficient_quota", "code": "insufficient_quota"}
+    exc = openai.RateLimitError("Error code: 429", response=httpx.Response(429, request=req), body=body)
+    assert is_out_of_credits(exc)

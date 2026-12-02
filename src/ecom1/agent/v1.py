@@ -360,6 +360,19 @@ def finalize(fn: ReportTaskCompletion, vm, state: TrialState, spec: AnswerSpec, 
 
 # --- the loop ------------------------------------------------------------------------
 
+class OutOfCredits(BaseException):
+    """The model account has no credits: every further call fails, so the run must stop.
+
+    A BaseException on purpose: the harness catches Exception per trial and would carry on, scoring 0 everywhere.
+    """
+
+
+def is_out_of_credits(exc: BaseException) -> bool:
+    code = getattr(exc, "code", None)  # openai.APIStatusError carries the error body's code
+    text = repr(exc).lower()
+    return code == "insufficient_quota" or "insufficient_quota" in text or "no credits remaining" in text
+
+
 def _next_step(client: OpenAI, model: str, log: list, rec: TrialRecorder, step: int) -> NextStep | None:
     """One model step: up to 3 tries; after a failure the model is reminded to keep the reply short."""
     for attempt in range(3):
@@ -373,6 +386,9 @@ def _next_step(client: OpenAI, model: str, log: list, rec: TrialRecorder, step: 
         except Exception as exc:  # length cap raises LengthFinishReasonError; 400s at the cap too
             rec.add_call(model, step, getattr(exc, "completion", None) and exc.completion.usage, "error",
                          error=repr(exc)[:500], elapsed_ms=int((time.time() - started) * 1000))
+            if is_out_of_credits(exc):
+                rec.finish("out_of_credits", error=repr(exc)[:500])
+                raise OutOfCredits(repr(exc)[:300]) from exc
             continue
         choice = resp.choices[0]
         parsed = choice.message.parsed
