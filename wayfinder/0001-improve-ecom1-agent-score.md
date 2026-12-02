@@ -28,7 +28,9 @@ workspaces. The experiments that test the spec are run inside this map.
   - **Update (user, 2026-12-02): the OpenAI account was out of credits and was topped up with only $10.** That balance
     is the hard limit from here (about 25–40 full DEV runs). Prefer screening on DEV; PROD runs only for kept candidates.
   - **PROD held out:** totals only until DEV is consistently high with general rules; then PROD per-task
-    feedback guides generalisation.
+    feedback guides generalisation. **Update (user, 2026-12-02):** "check also the results from PROD and see why it's
+    failing or if we're hardcoding stuff, we need to keep it general": PROD per-task results may be read for diagnosis;
+    fixes must stay general (no rule keyed to a PROD or DEV instance).
 - **General rules only** (carried over from pac1's main lesson): no rules keyed to a DEV task, its hint or
   its instance values. ECOM regenerates instances per run (other products, baskets and stores under the same
   task id), so instance-tuned rules fail anyway.
@@ -73,6 +75,8 @@ workspaces. The experiments that test the spec are run inside this map.
   unlimited; `find` is exact-name; `record_path` always passes `stat` ([asset](assets/runtime-probe.md)).
 - [Which pac1 mechanisms port to ECOM?](0007-what-ports-from-pac1.md) (user direction): Pydantic AI core; code decides
   every computable policy via guarded action tools; decisions API for classification; no "cite everything read".
+- Large-catalogue work (fog, graduated by E4's PROD diagnosis): PROD has **no working SQL** and a **different, varying
+  `/proc` layout**; the agent needs a file-first data layer that discovers the layout ([experiment log](assets/experiment-log.md)).
 - [When is a change a real improvement on ECOM?](0008-real-improvement-test.md) (delegated): 2 DEV runs per candidate,
   keep at ≥ +5 pp over the best mean (3rd run decides in between); PROD totals from a 75% DEV mean on; general rules only.
 
@@ -91,9 +95,6 @@ workspaces. The experiments that test the spec are run inside this map.
   tool calls (a policy gate in code before each action?). The probe showed the tools enforce nothing, so every policy
   check is the agent's; the baseline never ran an action wrongly (no wrong action in 165 trials), so this is a
   safeguard question for when the loop gets more aggressive.
-- **Large-catalogue work:** SQL vs files at 10 to 10,000 products, inventory "only in SQL projections",
-  city store coverage including zero stock. Public reports say SQL is mostly empty or "down" on PROD and the PROD
-  file layout differs from DEV, which makes the file fallback a likely requirement.
 - **Runtime-tool incidents:** the "OS/tooling incidents" workaround policy, and the `/bin/claude` and
   `/bin/codex` tools ("use claude CI to help").
 - **Model choice beyond luna**, if luna's ceiling shows up below the target. Terra is no ceiling yet: under the

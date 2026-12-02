@@ -20,6 +20,7 @@ v1 (`src/ecom1/agent/v1.py`, E1) and `prompts/v1.md` (E2) were removed: see comm
 | E1 | ecom-code | v1 loop (`4039e0e`+`5c294da`) + `prompts/v1.md` | 65.2 (1i3vhy8P), 69.7 (SY95rLBR) | 67.5 | – | $0.77 | not kept as a whole (≤ E2); its gates work (see below) |
 | E3 | ecom-code | agent v2 (`c38fc5e`…`b89c242` + policy/facts `60da4ed`): Pydantic AI core, v1 gates + 1a/1b/3 validators, guarded actions + `prompts/v2.md` | 85.9 (PcVPkKUF), 86.0 (aTDyAzW3) | **86.0** | – | $0.32 (23 s/trial) | **kept** (+16.6 pp over E2; half E1's cost, 3.5× faster): new best |
 | E3p | wayfinder | prompt only: sample loop + `prompts/v2.md` (ref rules, no give-up) | 70.1 (2vCU1gPe), 76.8 (uQnXURmS) | 73.5 | – | $0.89 | not kept: +4 pp over E2 but $0.45/run and 105 s/trial; superseded by E3 |
+| E4 | ecom-code + wayfinder | E3 + `find_products` (catalog resolved in code via SQL) | 81.5 (1CVtT1g3), 82.9 (rkoFsCTY) | 82.2 | **53.1** (kEE35KJf) | $0.28 DEV + $0.23 PROD | **rejected** (≤ E3 on DEV); PROD gap 30 pp: see below |
 
 **E1 vs E2 (classifier, lost points per run):** give-up 4.5 → 0.5 and parse failures 2.5 → 0 with v1's gates, and
 fraud tasks now get attempted; but invalid refs rise 5.5 → 7.5. Both agents cite records the grader rejects:
@@ -30,3 +31,18 @@ request 2026-12-02) as agent `v2`; the ref rules go into `prompts/v2.md` (E3).
 **2026-12-02 10:05 UTC: OpenAI account out of credits.** Every model call returns 429 `You have no credits remaining`.
 Runs above marked void are not scores. Spend recorded by our cost accounting so far: $1.58 of the $30 budget, so the
 account balance, not our budget, is the limit.
+
+
+**E4 PROD diagnosis (2026-12-02; the user asked to inspect PROD results, see map Notes).** The 30 pp DEV→PROD gap is
+structural, not noise:
+- `/bin/sql` is **down on PROD** ("PowerTools PROD MS SQL cluster is down. Wait 8 seconds and retry."). A model-free probe
+  retried 6× over ~40 s in all 100 PROD trials: never up. The retry hint is bait.
+- The **`/proc` layout differs on PROD and varies per trial**: `carts` (not `baskets`), `staff` (not `employees`),
+  `locations`|`stores`, `payments`|`payment-ledger`, `return-workflows`|`returns`; store files `store-graz-center.json`;
+  catalogue grouped by brand. Everything keyed to DEV paths or SQL breaks: `facts.py` (guards said "basket not found" →
+  wrong CLARIFICATION), `find_products`, `record_path` refs, inventory.
+- PROD failures (E4 code): 45 pass; 27 answer content (16 missing catalogue refs); 22 wrong outcome (14 expected OK:
+  17 of 18 such trials had SQL down; 9 came from guards); 5 tasks of a family DEV lacks (package dispatch).
+- **Hardcoding audit:** no task ids or instance values in code or prompts. The DEV-specific assumptions are the
+  data paths, SQL availability, and role/doc names coded from DEV's docs. Next: a file-first data layer that discovers
+  the layout from the workspace (READMEs, directory names, record fields) and never needs SQL (E5).
