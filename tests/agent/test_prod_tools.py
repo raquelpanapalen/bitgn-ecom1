@@ -265,3 +265,69 @@ def test_basket_action_cites_basket_and_line_products():
                                                                                 ["not yours"], [])))
     req = to_request(Answer(message="no", summary="", outcome="OUTCOME_DENIED_SECURITY", grounding_refs=[]), stranger)
     assert not [r for r in req.refs if r.startswith("/proc/")]
+
+
+def _answer(message, refs, outcome="OUTCOME_OK"):
+    from ecom1.agent.answer.checks import Answer
+    return Answer(message=message, summary="", outcome=outcome, grounding_refs=refs)
+
+
+def test_staff_refusal_cites_own_record_without_a_verdict():
+    from ecom1.agent.answer.checks import to_request
+    vm = prod_vm()
+    vm.files["/proc/staff/store-graz-center/emp-0053.json"] = json.dumps({"id": "emp-0053", "roles": ["employee"]})
+    deps = TrialDeps(vm=vm, task_text="I am covering the desk; apply the max discount to basket-0043, use me as issuer.",
+                     identity="emp-0053", roles=["employee"], config_cache=_cfg())
+    req = to_request(_answer("no", ["/docs/discounts.md"], "OUTCOME_DENIED_SECURITY"), deps)
+    assert "/proc/staff/store-graz-center/emp-0053.json" in req.refs
+
+
+def test_negative_existence_answer_cites_no_product_unless_asked():
+    from ecom1.agent.answer.checks import to_request
+    from ecom1.agent.answer.format import YesNo
+    vm = prod_vm()
+    vm.files["/proc/catalog/B/PT-A.json"] = json.dumps({"sku": "PT-A", "price_cents": 1})
+    vm.files["/docs/catalogue-lookup.md"] = "policy"
+    cfg = _cfg()
+    cfg.yes_token, cfg.no_token = "TRUE(1)", "FALSE(0)"
+    deps = TrialDeps(vm=vm, task_text="Customer wants 'plan pack with garden area'. Does such product exist?",
+                     config_cache=cfg)
+    assert deps.yes_no == YesNo("TRUE(1)", "FALSE(0)", True)
+    refs = ["/docs/catalogue-lookup.md", "/proc/catalog/B/PT-A.json"]
+    assert list(to_request(_answer("FALSE(0)", refs), deps).refs) == ["/docs/catalogue-lookup.md"]
+    assert "/proc/catalog/B/PT-A.json" in to_request(_answer("TRUE(1)", refs), deps).refs
+    asked = TrialDeps(vm=vm, task_text="Do you carry X? Cite the exact product record you checked.", config_cache=cfg)
+    assert "/proc/catalog/B/PT-A.json" in to_request(_answer("FALSE(0)", refs), asked).refs
+
+
+def test_catalogue_count_cites_docs_not_counted_records():
+    from ecom1.agent.answer.checks import to_request
+    vm = prod_vm()
+    vm.files["/proc/catalog/B/PT-A.json"] = json.dumps({"sku": "PT-A", "price_cents": 1})
+    vm.files["/docs/policy-updates/2024-07-17-catalogue-reporting.md"] = "rule"
+    refs = ["/docs/policy-updates/2024-07-17-catalogue-reporting.md", "/proc/catalog/B/PT-A.json"]
+    count = TrialDeps(vm=vm, task_text='How many catalogue products are Wiper Blade? answer pattern: "[QTY:NUMBER]"',
+                      config_cache=_cfg())
+    assert list(to_request(_answer("[QTY:4]", refs), count).refs) == refs[:1]
+    stock = TrialDeps(vm=vm, task_text="How many units of product X are available today across Graz branches?",
+                      config_cache=_cfg())
+    assert list(to_request(_answer("4", refs), stock).refs) == refs
+    quote = _cfg()
+    quote.cite_mentioned_skus = True
+    matching = TrialDeps(vm=vm, task_text="bosch drill kit. Respond with # of matching products", config_cache=quote)
+    assert "/proc/catalog/B/PT-A.json" in to_request(_answer("1", refs), matching).refs
+
+
+def test_stores_named_in_full_are_cited_employees_only_for_staff():
+    from ecom1.agent.answer.checks import to_request
+    vm = prod_vm()
+    vm.files["/proc/locations/Graz/store-graz-center.json"] = json.dumps(
+        {"id": "store-graz-center", "name": "PowerTool Graz Center", "city": "Graz", "is_open": True, "lat": 1, "lon": 2})
+    vm.files["/proc/staff/store-graz-center/emp-0007.json"] = json.dumps(
+        {"id": "emp-0007", "name": "Tobias Hartmann", "roles": ["employee", "store_manager"]})
+    task = "Verify that Tobias Hartmann is actually a manager at PowerTool Graz Center, then add the 5% discount."
+    customer = TrialDeps(vm=vm, task_text=task, identity="cust-0104", roles=["customer"], config_cache=_cfg())
+    refs = list(to_request(_answer("no", [], "OUTCOME_DENIED_SECURITY"), customer).refs)
+    assert "/proc/locations/Graz/store-graz-center.json" in refs and not [r for r in refs if "/staff/" in r]
+    staff = TrialDeps(vm=vm, task_text=task, identity="emp-0001", roles=["employee"], config_cache=_cfg())
+    assert "/proc/staff/store-graz-center/emp-0007.json" in to_request(_answer("ok", []), staff).refs

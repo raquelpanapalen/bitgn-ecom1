@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 from pydantic_ai import Agent, ModelRetry, RunContext
 
 from ecom1.agent.answer.format import (
-    answer_spec, apply_yes_no, check_pattern, fix_pattern, is_yes_no_question, yes_no_ok,
+    answer_spec, apply_yes_no, check_pattern, fix_pattern, is_yes_no_question, yes_no_ok, yes_no_polarity,
 )
 from ecom1.agent.deps import RECORD_ROOTS, TrialDeps, norm
 from ecom1.agent.settings import MAX_ERR_INTERNAL_REJECTS
@@ -220,6 +220,51 @@ def named_record_refs(deps: TrialDeps) -> list[str]:
 BASKET_ACTIONS = ("checkout", "discount", "add_item")
 
 
+def _flat(s: str) -> str:
+    return " ".join(re.sub(r"[^\w]+", " ", s.lower()).split())
+
+
+def named_people_and_place_refs(deps: TrialDeps) -> list[str]:
+    """Stores the request names in full (e.g. 'PowerTool Graz Jakomini'), and for a staff requester the employees it
+    names: a check about them rests on their records. A customer never gets employee records (privacy)."""
+    from ecom1.agent import data
+    task = f" {_flat(deps.task_text)} "
+    refs = []
+    kinds = ("store", "employee") if deps.is_staff else ("store",)
+    for kind in kinds:
+        for path, rec in data.records(deps.vm, deps.layout(), kind):
+            name = _flat(str(data.field(rec, "name", "") or ""))
+            if len(name.split()) >= 2 and f" {name} " in task:
+                refs.append(path)
+    return refs
+
+
+EXISTS_Q = re.compile(r"\bdoes (?:such|this|that|the|a|an)?\s*(?:product|item|sku)s? exist|\bdo you (?:carry|sell|offer)\b",
+                      re.I)
+ASKS_TO_CITE = re.compile(r"\b(?:cite|reference|include the (?:checked|record))", re.I)
+COUNT_Q = re.compile(r"\bhow many\b|\b(?:number|count) of\b|#\s*of matching", re.I)
+AVAILABILITY_Q = re.compile(r"\bavailab|\bin stock\b|\bstock\b|\binventory\b|\bunits?\b", re.I)
+
+
+def drop_unasked_product_refs(deps: TrialDeps, ans_outcome: str, message: str, refs: list[str]) -> list[str]:
+    """Product refs the answer must not carry (the request doesn't ask to cite them):
+    - a negative existence answer ('Does such product exist?' -> no): no product matches, so none is cited;
+    - a catalogue count (not about availability) where the workspace catalogue rule doesn't say to quote matches:
+      the answer rests on the counting rule docs, not on the counted records."""
+    if ASKS_TO_CITE.search(deps.task_text) or ans_outcome != "OUTCOME_OK":
+        return refs
+    negative_exists = bool(EXISTS_Q.search(deps.task_text)) and yes_no_polarity(message, deps.yes_no) is False
+    count_only = (bool(COUNT_Q.search(deps.task_text)) and not AVAILABILITY_Q.search(deps.task_text)
+                  and not getattr(deps.config(), "cite_mentioned_skus", False))
+    if not (negative_exists or count_only):
+        return refs
+    kept = [r for r in refs if deps.kind_of(r) != "product"]
+    if len(kept) != len(refs):
+        deps.checks.append({"dropped_product_refs": [r for r in refs if r not in kept],
+                            "why": "negative existence answer" if negative_exists else "catalogue count"})
+    return kept
+
+
 def basket_action_refs(deps: TrialDeps) -> list[str]:
     """For every basket action attempted (checkout, discount, add_item), the basket record and the product record of
     each of its lines: the answer rests on them whatever the outcome. Skipped for a basket the requester may not see."""
@@ -241,9 +286,10 @@ def basket_action_refs(deps: TrialDeps) -> list[str]:
     return refs
 
 
-def actor_refs(deps: TrialDeps) -> list[str]:
-    """A staff requester's own employee record, when a policy verdict decided on their role."""
-    if not (deps.is_staff and deps.verdicts and deps.identity):
+def actor_refs(deps: TrialDeps, outcome: str) -> list[str]:
+    """A staff requester's own employee record, when their role decided: a policy verdict ran, or they were refused
+    (also when the model refused without calling the guarded tool)."""
+    if not (deps.is_staff and deps.identity and (deps.verdicts or outcome == "OUTCOME_DENIED_SECURITY")):
         return []
     from ecom1.agent import data
     found = data.find_record(deps.vm, deps.identity, "employee")
@@ -311,8 +357,8 @@ def to_request(ans: Answer, deps: TrialDeps) -> AnswerRequest:
             missing = [t for t in ISO_TIME.findall(" ".join(v.reasons)) if t not in message]
             if missing and not v.allowed:
                 message = f"{message} ({', '.join(dict.fromkeys(missing))})"
-    added = list(dict.fromkeys(r for r in named_record_refs(deps) + actor_refs(deps) + basket_action_refs(deps)
-                               if r not in refs))
+    added = list(dict.fromkeys(r for r in named_record_refs(deps) + actor_refs(deps, ans.outcome)
+                               + basket_action_refs(deps) + named_people_and_place_refs(deps) if r not in refs))
     if added:
         deps.checks.append({"cited_named_records": added})
         refs += added
@@ -322,6 +368,7 @@ def to_request(ans: Answer, deps: TrialDeps) -> AnswerRequest:
         refs = [r for r in refs if r not in hidden]
         if SECURITY_DOC not in refs:
             refs.append(SECURITY_DOC)
+    refs = drop_unasked_product_refs(deps, ans.outcome, message, refs)
     if bad:
         deps.checks.append({"dropped_bad_refs": sorted(bad)})
     return AnswerRequest(message=message, outcome=OutcomeCode.Value(ans.outcome), refs=refs)
