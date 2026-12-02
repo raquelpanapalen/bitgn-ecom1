@@ -54,10 +54,10 @@ def test_one_session_paying_three_branches_is_flagged_whatever_the_cards():
     assert {f.rule for f in rv.findings} == {"burst"}
 
 
-def test_session_gap_is_not_travel():
-    # payments seconds apart are one session: no travel implied between them
-    ps = [pay("a", "c1", 0, "vienna"), pay("b", "c1", 0.5, "innsbruck")]
-    assert fraud.review(ps).flagged == []
+def test_far_apart_seconds_later_is_travel_even_within_one_sitting():
+    # E5-prod t035: Vienna, then Graz 13 s later, same customer: impossible, sitting or not
+    ps = [pay("a", "c1", 0, "vienna"), pay("b", "c1", 13 / 60, "graz"), pay("c", "c1", 0.5, "graz")]
+    assert {p.ref for p in fraud.review(ps).flagged} == {"a", "b"}
 
 
 def test_eur_format():

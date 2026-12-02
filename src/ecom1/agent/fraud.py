@@ -8,8 +8,8 @@ Inputs come from documented fields only: observed coordinates are checkout-time 
 a physical or domain bound, chosen independently of any grader:
 
 1. **Impossible travel.** One customer, device or card cannot be at two places faster than a person can travel.
-   Consecutive checkout sessions of the same identity, more than MIN_DISTANCE_KM apart at an implied speed above
-   MAX_SPEED_KMH, are both flagged.
+   Consecutive payments of the same identity, more than MIN_DISTANCE_KM apart at an implied speed above
+   MAX_SPEED_KMH, are both flagged; payments seconds apart at places far apart are the clearest case.
    - MAX_SPEED_KMH = 250: motorways in the region are limited to 130 km/h and the fastest trains run at ~230 km/h; a
      flight between these cities takes over an hour door to door, i.e. well under 250 km/h on average. Anything
      faster is not one person moving.
@@ -20,7 +20,8 @@ a physical or domain bound, chosen independently of any grader:
    in-person explanation: it is scripted or remote use of the account, whichever cards are used (a fresh card per
    payment is card testing, a reused card is splitting a basket to stay under per-order limits; both are fraud).
    - SESSION_GAP_S = 120: a checkout, including a card retry, completes within a minute or two; payments closer than
-     that belong to one sitting. Grouping them also stops travel from being computed between payments of one sitting.
+     that belong to one sitting. Sessions only group payments for this rule; travel (rule 1) is checked between every
+     two consecutive payments, because a device or card cannot be at two distant places within one sitting either.
    - BURST_MIN_BRANCHES = 3: two branches in one sitting can be an ordinary split (pickup at one branch, delivery from
      another); three or more is not a shopping pattern.
 
@@ -102,9 +103,8 @@ def _by(payments: list[Payment], key: str) -> dict[str, list[Payment]]:
 def travel_findings(payments: list[Payment], key: str) -> list[Finding]:
     out = []
     for ident, group in _by(payments, key).items():
-        sess = sessions(group)
-        for a, b in zip(sess, sess[1:]):
-            last, first = a[-1], b[0]
+        ordered = sorted(group, key=lambda p: p.created)
+        for last, first in zip(ordered, ordered[1:]):
             dist = km(last.lat, last.lon, first.lat, first.lon)
             speed = dist / max((first.created - last.created).total_seconds() / 3600, 1e-6)
             if dist > MIN_DISTANCE_KM and speed > MAX_SPEED_KMH:
