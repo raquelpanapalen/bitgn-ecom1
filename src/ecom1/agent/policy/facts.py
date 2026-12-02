@@ -120,8 +120,8 @@ def update_docs(vm) -> dict[str, str]:
     return found
 
 
-HOLD = re.compile(r"\b(?:only after|not before|no earlier than|after)\s+`?(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?"
-                  r"(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})?)", re.I)
+ISO_T = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})?")
+HOLD_WORDS = re.compile(r"\b(?:before|after|until|not yet|available|lock(?:out|ed)?|hold|wait|window|retry)\b", re.I)
 
 
 def _when(value: str):
@@ -134,17 +134,15 @@ def _when(value: str):
 
 
 def hold_until(text: str, ids: list[str], now: str) -> str:
-    """The time a dated update holds an action until, when it names one of these record ids and that time is still
-    ahead of `now` (e.g. "The bank challenge may be restarted only after 2024-07-18T14:49:48Z"); else ""."""
+    """The time a dated update holds an action until: the update names one of these record ids, speaks of a time
+    window (before / after / until / retry / lockout ...) and states a date-time still ahead of `now` ("may be
+    restarted only after 2024-07-18T14:49:48Z", "retry_available_at: 2024-07-18T14:49:48Z"); else ""."""
     named = [i for i in ids if i and re.search(rf"(?<![\w-]){re.escape(i)}(?![\w-])", text)]
     at = _when(now)
-    if not named or at is None:
+    if not named or at is None or not HOLD_WORDS.search(text):
         return ""
-    for m in HOLD.finditer(text):
-        t = _when(m.group(1))
-        if t is not None and at < t:
-            return m.group(1)
-    return ""
+    ahead = [(t, m) for m in ISO_T.findall(text) if (t := _when(m)) is not None and at < t]
+    return max(ahead)[1] if ahead else ""
 
 
 def _overrides(vm, action: str, case: str, today: str, ids: list[str] = ()) -> Overrides:
