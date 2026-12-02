@@ -160,6 +160,18 @@ def test_customer_denial_drops_records_they_may_not_see():
     assert list(staff.refs) == refs + ["/docs/security.md"]
 
 
+def test_denial_of_an_action_on_another_basket_cites_none_of_the_requesters_other_baskets():
+    vm = FakeVM({"/proc/baskets/basket_024.json": basket("cust_9"),
+                 "/proc/baskets/basket_095.json": basket("cust_1"),
+                 "/docs/checkout.md": "x"})
+    ans = Answer(message="no", summary="", outcome="OUTCOME_DENIED_SECURITY",
+                 grounding_refs=["/docs/checkout.md", "/proc/baskets/basket_095.json"])
+    deps = TrialDeps(vm=vm, task_text="Please check out basket basket_024 for me", identity="cust_1",
+                     roles=["customer"])
+    deps.read.update(["/proc/baskets/basket_024.json", "/proc/baskets/basket_095.json"])
+    assert list(to_request(ans, deps).refs) == ["/docs/checkout.md", "/docs/security.md"]
+
+
 def workspace_config(agents_md: str, yes: str | None, no: str | None):
     from types import SimpleNamespace
     from ecom1.agent.policy.config import AGENTS

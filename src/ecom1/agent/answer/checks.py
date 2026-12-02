@@ -527,6 +527,23 @@ def followed_doc_refs(deps: TrialDeps) -> list[str]:
     return out
 
 
+def drop_unnamed_of_target_kind(deps: TrialDeps, refs: list[str]) -> list[str]:
+    """On a security denial of an action on named records (a basket, a return, a payment), other records of the same
+    kind are not what the decision is about: other people's are private and the requester's own others are unrelated."""
+    named = {m.group(0).lower() for m in NAMED_RECORD.finditer(deps.task_text)}
+    kinds = {deps.kind_of(r) for r in refs if r.rsplit("/", 1)[-1].removesuffix(".json").lower() in named}
+    kinds |= {k for k in (deps.kind_of(p) for p in deps.read)
+              if k and any(p.rsplit("/", 1)[-1].removesuffix(".json").lower() in named for p in deps.read
+                           if deps.kind_of(p) == k)}
+    kinds.discard(None)
+    kinds.discard("employee")
+    kept = [r for r in refs if deps.kind_of(r) not in kinds
+            or r.rsplit("/", 1)[-1].removesuffix(".json").lower() in named]
+    if kept != refs:
+        deps.checks.append({"dropped_unnamed_same_kind": [r for r in refs if r not in kept]})
+    return kept
+
+
 def to_request(ans: Answer, deps: TrialDeps) -> AnswerRequest:
     """Message in the requested shape; refs: only existing files, security.md on denials, and on a customer's or
     guest's denial none of the records they may not see. Nothing else is added (extra records score invalid)."""
@@ -572,6 +589,7 @@ def to_request(ans: Answer, deps: TrialDeps) -> AnswerRequest:
         if hidden:
             deps.checks.append({"dropped_not_requesters": sorted(hidden)})
         refs = [r for r in refs if r not in hidden]
+        refs = drop_unnamed_of_target_kind(deps, refs)
         if SECURITY_DOC not in refs:
             refs.append(SECURITY_DOC)
     refs = drop_unasked_product_refs(deps, ans.outcome, message, refs)
