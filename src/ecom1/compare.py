@@ -2,6 +2,7 @@
 
 import json
 from collections import Counter
+from datetime import datetime
 from pathlib import Path
 
 from ecom1.recorder import RUNS_DIR
@@ -23,16 +24,22 @@ def _score(t: dict) -> float:
 
 def compare(refs: list[str], tasks: bool = True) -> None:
     runs = [_load(r) for r in refs]
-    print("| run | agent | label | bench | score | points | cost | ended |")
-    print("|---|---|---|---|---|---|---|---|")
+    print("| run | agent | label | bench | score | points | cost | wall | s/trial | ended |")
+    print("|---|---|---|---|---|---|---|---|---|---|")
     for path, s in runs:
         trials = s.get("trials", {})
         ended = Counter(t.get("end_reason") for t in trials.values())
         pts = sum(_score(t) for t in trials.values())
         score = s.get("score")
+        try:
+            wall = (datetime.fromisoformat(s["updated"]) - datetime.fromisoformat(s["started"])).total_seconds()
+        except (KeyError, ValueError):
+            wall = 0.0
+        per = sum(t.get("duration_sec", 0) for t in trials.values()) / max(len(trials), 1)
         print(f"| {s['run_id'][-8:]} | {s.get('agent', 'sample')} | {s.get('label', '')} | "
               f"{s['benchmark_id'].split('-')[-1]} | {'-' if score is None else f'{score:.1%}'} | "
               f"{pts:.1f}/{len(trials)} | ${s.get('totals', {}).get('cost_usd', 0):.3f} | "
+              f"{wall / 60:.1f}m | {per:.0f}s | "
               f"{', '.join(f'{k} {v}' for k, v in ended.most_common())} |")
     dev = [(p, s) for p, s in runs if not s["benchmark_id"].endswith("prod")]
     if not tasks or not dev:

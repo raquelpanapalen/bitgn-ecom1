@@ -32,6 +32,8 @@ workspaces. The experiments that test the spec are run inside this map.
 - **General rules only** (carried over from pac1's main lesson): no rules keyed to a DEV task, its hint or
   its instance values. ECOM regenerates instances per run (other products, baskets and stores under the same
   task id), so instance-tuned rules fail anyway.
+- **Three metrics (user, 2026-12-02): best accuracy, lowest cost, fastest.** Every experiment reports DEV score, $ per run
+  and time (wall clock per run and mean seconds per trial). Code paths are preferred because they win on all three.
 - **Code first, decisions for classification (user, 2026-12-02):** "do as much as possible with code, not LLM; if we need
   classification decisions, use luna decisions instead of a normal luna agent loop or tool". Structure like pac1's core
   (Pydantic AI). Decisions API: `client.decisions.create(model="gpt-6-luna", input=..., questions=[predicate|choice|score])`,
