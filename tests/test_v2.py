@@ -175,7 +175,9 @@ def test_guarded_checkout_refused_by_policy(refusing_policy):
     assert list(req.refs) == ["/docs/checkout.md", "/docs/security.md"]
 
 
-def test_guarded_checkout_runs_without_policy_and_rereads_record():
+def test_guarded_checkout_runs_without_policy_and_rereads_record(monkeypatch):
+    from ecom1.agent.v2 import guard
+    monkeypatch.setattr(guard, "_module", lambda name: None)  # no policy available: the action runs unguarded
     vm = FakeVM({"/proc/baskets/basket_002.json": json.dumps({"customer_id": "cust_1", "status": "checked_out"})})
     deps = TrialDeps(vm=vm, task_text="check out basket_002", identity="cust_1", roles=["customer"])
     out, retries = run(deps, [[("checkout", {"basket_id": "basket_002"})],
