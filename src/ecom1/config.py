@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ecom1.agent.settings import DEFAULT_EFFORT, DEFAULT_MODEL
+from ecom1.runner.agents import DEFAULT_AGENT
 
 DEV_BENCHMARK = "bitgn/ecom1-dev"
 PROD_BENCHMARK = "bitgn/ecom1-prod"
@@ -30,7 +31,7 @@ class Settings:
     model_id: str
     hint: str
     effort: str
-    agent: str = "sample"
+    agent: str = DEFAULT_AGENT
     label: str = ""
 
 
@@ -47,6 +48,6 @@ def get_settings(*, prod: bool = False, model: str | None = None, effort: str | 
         model_id=model or os.getenv("MODEL_ID") or DEFAULT_MODEL,
         hint=os.getenv("HINT", ""),
         effort=effort or os.getenv("REASONING_EFFORT") or DEFAULT_EFFORT,
-        agent=agent or os.getenv("AGENT") or "sample",
+        agent=agent or os.getenv("AGENT") or DEFAULT_AGENT,
         label=label,
     )

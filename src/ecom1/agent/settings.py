@@ -1,8 +1,12 @@
-"""Limits and model settings for one trial."""
+"""Limits and model settings for one trial of the main agent."""
 
-MAX_STEPS = 30                 # model requests per trial (sample default)
-MAX_OUTPUT_TOKENS = 8192       # per reply, reasoning included (pac1: luna runs away without a cap)
-REQUEST_TIMEOUT_S = 90         # per model request
-EFFORTS = ["high", "medium", "low", "none"]
-DEFAULT_MODEL = "gpt-6-luna"   # pac1's agent model; the ECOM sample defaults to gpt-4.1-2025-04-14
+DEFAULT_MODEL = "gpt-6-luna"
 DEFAULT_EFFORT = "medium"
+MAX_OUTPUT_TOKENS = 8192       # per reply, reasoning included (luna runs away without a cap)
+REQUEST_TIMEOUT_S = 90         # per model request
+
+MAX_STEPS = 30                 # model requests per trial
+WARN_STEPS_LEFT = 5            # warn the model this many steps before the limit
+EFFORTS = ["high", "medium", "low", "none"]  # reasoning effort ladder; lowered after a capped reply
+SHOW_MATCHES = 50              # search/find results shown before an explicit truncation marker
+MAX_ERR_INTERNAL_REJECTS = 2   # times an unjustified OUTCOME_ERR_INTERNAL is sent back

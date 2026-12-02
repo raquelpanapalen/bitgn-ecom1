@@ -4,8 +4,12 @@ Protocol: [When is a change a real improvement on ECOM?](../0008-real-improvemen
 parallel (herdr tab: left = `ecom-code`, right = `wayfinder`). Compare with `uv run ecom1 compare <run> ...`.
 PROD rows show totals only.
 
-**File ownership** (to avoid edit conflicts): `wayfinder` owns `src/ecom1/prompts/v1.md`, `src/ecom1/probe.py`,
-`wayfinder/` and this log. `ecom-code` owns `src/ecom1/agent/v1.py` and its tests. Shared plumbing (`cli.py`,
+**Renamed 2026-12-02 (repo restructure):** agent `v2` → `main` (`src/ecom1/agent/`), `sample-v1prompt` → `prompt-only`
+(`src/ecom1/baselines/`; the old names still work as aliases), `prompts/v2.md` → `prompts/agent.md`, `system.md` → `sample.md`;
+v1 (`src/ecom1/agent/v1.py`, E1) and `prompts/v1.md` (E2) were removed: see commits `4039e0e` and `078c045`.
+
+**File ownership** (to avoid edit conflicts): `wayfinder` owns `src/ecom1/prompts/`, `src/ecom1/agent/policy/rules.py`, `facts.py`, `src/ecom1/agent/catalog.py`, `src/ecom1/llm/`, `src/ecom1/diagnostics/`,
+`wayfinder/` and this log. `ecom-code` owns the rest of `src/ecom1/agent/` (core, tools, answer, guard) and `src/ecom1/analysis/classify.py`. Shared plumbing (`cli.py`,
 `harness.py`, `recorder.py`, `compare.py`): announce the change to the other session first. Commit only your own paths
 (`git add <paths>`), never `git add -A`.
 

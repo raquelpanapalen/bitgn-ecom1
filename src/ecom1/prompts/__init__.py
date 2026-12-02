@@ -7,4 +7,4 @@ def load(name: str) -> str:
 
 def system_prompt(hint: str = "") -> str:
     """The agent's instructions, plus an optional HINT from the environment."""
-    return f"\n{load('system.md')}{hint}\n"
+    return f"\n{load('sample.md')}{hint}\n"
