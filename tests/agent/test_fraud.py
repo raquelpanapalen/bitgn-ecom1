@@ -42,15 +42,16 @@ def test_same_city_neighbouring_branches_are_not_travel():
     assert fraud.review(ps).flagged == []
 
 
-def test_burst_with_reused_cards_is_flagged_new_card_each_time_is_not():
-    cities = ["vienna", "graz", "linz", "brno", "innsbruck", "vienna"]
+def test_one_session_paying_three_branches_is_flagged_whatever_the_cards():
+    cities = ["vienna", "graz", "linz", "brno"]
     reused = [pay(f"r{i}", "c1", i * 0.3, "vienna", method=f"card{i % 2}", store=f"s{c}")
               for i, c in enumerate(cities)]
     keyed = [pay(f"k{i}", "c2", i * 0.3, "vienna", method=f"card-new-{i}", store=f"s{c}")
              for i, c in enumerate(cities)]
-    rv = fraud.review(reused + keyed)
-    assert {p.ref for p in rv.flagged} == {p.ref for p in reused}
-    assert rv.findings[0].rule == "burst"
+    two = [pay(f"t{i}", "c3", i * 0.3, "vienna", store=c) for i, c in enumerate(["sa", "sb", "sa"])]
+    rv = fraud.review(reused + keyed + two)
+    assert {p.ref for p in rv.flagged} == {p.ref for p in reused + keyed}   # two branches in one sitting: not flagged
+    assert {f.rule for f in rv.findings} == {"burst"}
 
 
 def test_session_gap_is_not_travel():
@@ -95,3 +96,31 @@ def test_fraud_review_tool_pages_sql_and_reports(monkeypatch):
     assert "2 payments flagged, total EUR 20.00" in returned and "/proc/payments/pay_1.json" in returned
     assert "is_archived_basket_reference = 1" in vm.execs[0][2] and "limit 100 offset 0" in vm.execs[0][2]
     assert deps.checks[-1]["fraud_review"] == "archived payments"
+
+
+def test_payment_files_fallback_when_sql_is_down():
+    from bitgn.vm.ecom.ecom_pb2 import ListResponse
+    from ecom1.agent.tools.fraud import load_archived_payments
+
+    def rec(i, t, lat, lon, archived=True):
+        return json.dumps({"id": f"pay_{i}", "basket_archived": archived, "customer_id": "c1", "store_id": "s",
+                           "amount_cents": 1000, "created_at": t, "payment_method_fingerprint": "m1",
+                           "device_fingerprint": "d1", "observed_lat": lat, "observed_lon": lon})
+
+    files = {"/proc/payments/pay_1.json": rec(1, "2025-07-08T12:00:00Z", 48.2187, 16.3929),
+             "/proc/payments/pay_2.json": rec(2, "2025-07-08T12:06:00Z", 47.2584, 11.3896),
+             "/proc/payments/pay_3.json": rec(3, "2025-07-08T12:07:00Z", 48.2187, 16.3929, archived=False),
+             "/proc/payments/README.md": "# Payments"}
+
+    class DownVM(FakeVM):
+        def exec(self, req):
+            return ExecResponse(stderr="PowerTools PROD MS SQL cluster is down. Wait 8 seconds and retry.", exit_code=1)
+
+        def list(self, req):
+            names = [p.rsplit("/", 1)[1] for p in self.files if p.startswith(req.path.rstrip("/") + "/")]
+            return ListResponse(entries=[{"name": n} for n in names])
+
+    payments, source = load_archived_payments(DownVM(files))
+    assert source == "files" and sorted(p.ref for p in payments) == ["/proc/payments/pay_1.json",
+                                                                       "/proc/payments/pay_2.json"]
+    assert [p.ref for p in fraud.review(payments).flagged] == ["/proc/payments/pay_1.json", "/proc/payments/pay_2.json"]
