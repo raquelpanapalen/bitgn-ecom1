@@ -15,6 +15,7 @@ PROD rows show totals only.
 | E2 | wayfinder | prompt only: sample loop + `prompts/v1.md` (agent `sample-v1prompt`) | 71.2 (iYWYmHYv), 67.6 (CGs7WyQw) | **69.4** | – | $0.61 | **kept** (+32 pp): new best |
 | E1 | ecom-code | v1 loop (`4039e0e`+`5c294da`) + `prompts/v1.md` | 65.2 (1i3vhy8P), 69.7 (SY95rLBR) | 67.5 | – | $0.77 | not kept as a whole (≤ E2); its gates work (see below) |
 | E3 | ecom-code | agent v2 (`c38fc5e`…`b89c242` + policy/facts `60da4ed`): Pydantic AI core, v1 gates + 1a/1b/3 validators, guarded actions + `prompts/v2.md` | 85.9 (PcVPkKUF), 86.0 (aTDyAzW3) | **86.0** | – | $0.32 (23 s/trial) | **kept** (+16.6 pp over E2; half E1's cost, 3.5× faster): new best |
+| E3p | wayfinder | prompt only: sample loop + `prompts/v2.md` (ref rules, no give-up) | 70.1 (2vCU1gPe), 76.8 (uQnXURmS) | 73.5 | – | $0.89 | not kept: +4 pp over E2 but $0.45/run and 105 s/trial; superseded by E3 |
 
 **E1 vs E2 (classifier, lost points per run):** give-up 4.5 → 0.5 and parse failures 2.5 → 0 with v1's gates, and
 fraud tasks now get attempted; but invalid refs rise 5.5 → 7.5. Both agents cite records the grader rejects:
