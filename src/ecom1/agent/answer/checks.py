@@ -13,14 +13,15 @@ from connectrpc.errors import ConnectError
 from pydantic import BaseModel, Field
 from pydantic_ai import Agent, ModelRetry, RunContext
 
-from ecom1.agent.answer.format import add_yes_no_token, answer_spec, check_pattern, fix_pattern, is_yes_no_question
+from ecom1.agent.answer.format import (
+    answer_spec, apply_yes_no, check_pattern, fix_pattern, is_yes_no_question, yes_no_ok,
+)
 from ecom1.agent.deps import RECORD_ROOTS, TrialDeps, norm
 from ecom1.agent.settings import MAX_ERR_INTERNAL_REJECTS
 
 SECURITY_DOC = "/docs/security.md"
 NAMED_RECORD = re.compile(r"\b(?:basket|pay|ret|cust|emp|inpay)_[A-Za-z0-9]+\b")
 PRODUCT_COUNT_Q = re.compile(r"\bhow many\b(?:(?!\bunits?\b)[^?])*\bproducts?\b", re.I)
-HAS_TOKEN = re.compile(r"<\s*(YES|NO)\s*>", re.I)
 
 Outcome = Literal[
     "OUTCOME_OK",
@@ -155,10 +156,12 @@ def gate(deps: TrialDeps, out: Answer) -> tuple[str, str] | None:
     problem = check_pattern(spec, out.message)
     if problem and once("pattern"):
         return ("pattern", problem)
-    if (spec.regex is None and spec.table_header is None and is_yes_no_question(task)
-            and not HAS_TOKEN.search(add_yes_no_token(out.message)) and once("yes_no")):
-        return ("yes_no", "This is a yes/no question: AGENTS.MD requires <YES> or <NO> in the answer message. "
-                "Put the token at the start of the message.")
+    yn = deps.yes_no
+    if (yn and spec.regex is None and spec.table_header is None and is_yes_no_question(task)
+            and not yes_no_ok(out.message, yn) and once("yes_no")):
+        how = "exactly" if yn.exact else "including"
+        return ("yes_no", f"This is a yes/no question: the workspace rules (AGENTS.MD) require answering {how} "
+                f"{yn.yes!r} or {yn.no!r}. Give the answer in that form.")
     if PRODUCT_COUNT_Q.search(task) and once("count_refs"):
         n = message_number(fix_pattern(spec, out.message) if spec.regex else out.message)
         products = [r for r in out.grounding_refs if deps.kind_of(norm(r) or "") == "product"]
@@ -191,8 +194,8 @@ def to_request(ans: Answer, deps: TrialDeps) -> AnswerRequest:
     if ans.outcome == "OUTCOME_OK":
         if spec.regex is not None:
             message = fix_pattern(spec, message)
-        elif spec.table_header is None:
-            message = add_yes_no_token(message)
+        elif spec.table_header is None and is_yes_no_question(deps.task_text):
+            message = apply_yes_no(message, deps.yes_no)
     bad = set(bad_refs(deps, ans.grounding_refs))
     refs: list[str] = []
     for r in ans.grounding_refs:

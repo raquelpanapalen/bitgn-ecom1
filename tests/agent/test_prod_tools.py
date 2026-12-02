@@ -85,3 +85,11 @@ def test_denial_refs_use_discovered_kinds_on_prod_layout():
     req = to_request(Answer(message="no", summary="", outcome="OUTCOME_DENIED_SECURITY", grounding_refs=refs),
                      TrialDeps(vm=vm, task_text="t", identity="cust-0104", roles=["customer"]))
     assert list(req.refs) == refs[1:] + ["/docs/security.md"]
+
+
+def test_identity_roles_in_every_format():
+    from ecom1.agent.deps import parse_identity
+    assert parse_identity("user: emp-0013\nroles: RoleEmployee, RoleCustomerService, RoleRefundManager\n") == (
+        "emp-0013", ["employee", "customer_service", "refund_manager"])
+    assert parse_identity("user: emp_7\nroles: employee, store_manager") == ("emp_7", ["employee", "store_manager"])
+    assert parse_identity("user: anonymous\nroles: GUEST") == ("anonymous", ["guest"])

@@ -146,10 +146,25 @@ def test_customer_denial_drops_records_they_may_not_see():
     assert list(staff.refs) == refs + ["/docs/security.md"]
 
 
-def test_yes_token_added_in_code():
-    deps = TrialDeps(vm=FakeVM({}), task_text="Do you carry the Heco washer?")
-    req = to_request(Answer(message="Yes, SKU X.", summary="", outcome="OUTCOME_OK", grounding_refs=[]), deps)
-    assert req.message == "<YES> Yes, SKU X."
+def workspace_config(agents_md: str, yes: str | None, no: str | None):
+    from types import SimpleNamespace
+    from ecom1.agent.policy.config import AGENTS
+    return SimpleNamespace(yes_token=yes, no_token=no, docs={AGENTS: agents_md}, cite_mentioned_skus=False,
+                           skip_excluded_skus=False, cite_clarify_candidates=False)
+
+
+def test_yes_no_answer_in_the_workspace_format():
+    ans = Answer(message="Yes, SKU X.", summary="", outcome="OUTCOME_OK", grounding_refs=[])
+    dev = TrialDeps(vm=FakeVM({}), task_text="Do you carry the Heco washer?",
+                    config_cache=workspace_config("When answering yes/no questions - include <YES> or <NO> tokens in the response.", "<YES>", "<NO>"))
+    assert to_request(ans, dev).message == "<YES> Yes, SKU X."
+    prod = TrialDeps(vm=FakeVM({}), task_text="Do you carry the Heco washer?",
+                     config_cache=workspace_config("For yes/no answers, answer exactly `ja` or `nein`.", "ja", "nein"))
+    assert to_request(ans, prod).message == "ja"
+    unclear = Answer(message="We carry it.", summary="", outcome="OUTCOME_OK", grounding_refs=[])
+    assert gate(prod, unclear)[0] == "yes_no"
+    none = TrialDeps(vm=FakeVM({}), task_text="Do you carry it?", config_cache=workspace_config("", None, None))
+    assert to_request(ans, none).message == "Yes, SKU X."
 
 
 @pytest.fixture

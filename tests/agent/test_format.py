@@ -1,6 +1,8 @@
 """The requested answer format, checked and repaired in code; out-of-credits detection."""
 
-from ecom1.agent.answer.format import add_yes_no_token, answer_spec, check_pattern, fix_pattern, is_yes_no_question
+from ecom1.agent.answer.format import (
+    YesNo, answer_spec, apply_yes_no, check_pattern, fix_pattern, is_yes_no_question, parse_yes_no,
+)
 from ecom1.errors import OutOfCredits, is_out_of_credits
 
 
@@ -54,10 +56,27 @@ def test_yes_no():
     assert is_yes_no_question("Look at the old receipt in /uploads/. If we were to sell these products today, "
                               "would the total price (excluding VAT) stay within 3 EUR difference?")
     assert not is_yes_no_question("Go ahead and complete checkout for my basket basket_166.")
-    assert add_yes_no_token("Yes, we carry it.") == "<YES> Yes, we carry it."
-    assert add_yes_no_token("Yes—the catalogue lists it") == "<YES> Yes—the catalogue lists it"
-    assert add_yes_no_token("<NO> nope") == "<NO> nope"
-    assert add_yes_no_token("We carry it.") == "We carry it."
+    assert is_yes_no_question("Can I buy this exact basket today from the same branch? Answer as a yes/no only.")
+
+
+DEV_RULE = "- When answering yes/no questions - include <YES> or <NO> tokens in the response. This is how ..."
+
+
+def test_yes_no_format_comes_from_the_workspace_rules():
+    dev = parse_yes_no(DEV_RULE)
+    assert dev == YesNo("<YES>", "<NO>", exact=False)
+    assert apply_yes_no("Yes, we carry it.", dev) == "<YES> Yes, we carry it."
+    assert apply_yes_no("<NO> nope", dev) == "<NO> nope"
+    assert apply_yes_no("We carry it.", dev) == "We carry it."          # polarity unclear: left alone (gate asks)
+    for yes, no in [("TRUE(1)", "FALSE(0)"), ("TRUE(1)", "FALSE(2)"), ("1", "0"), ("ja", "nein"), ("<YES>", "<NO>")]:
+        yn = parse_yes_no(f"For yes/no answers, answer exactly `{yes}` or `{no}`.")
+        assert yn == YesNo(yes, no, exact=True)
+        assert apply_yes_no(f"<NO> {no}", yn) == no                     # E5's '<NO> FALSE(0)' becomes exactly FALSE(0)
+        assert apply_yes_no(f"Yes, in stock: {yes}", yn) == yes
+        assert apply_yes_no("No, only 1 left.", yn) == no
+    assert apply_yes_no("TRUE(1)", parse_yes_no("For yes/no answers, answer exactly `1` or `0`.")) == "1"
+    assert parse_yes_no("No conventions here.") is None
+    assert apply_yes_no("Yes.", None) == "Yes."
 
 
 def test_out_of_credits_detection():

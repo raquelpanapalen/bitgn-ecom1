@@ -30,7 +30,8 @@ class TrialDeps:
     stat_cache: dict[str, str] = field(default_factory=dict)
     checks: list = field(default_factory=list)        # answer checks that ran, for the record
     verdicts: list = field(default_factory=list)      # (action, args, guard.Verdict) for every guarded action
-    layout_cache: object = None                       # data.Layout, discovered on first use
+    layout_cache: object = None
+    config_cache: object = None                       # policy.config.PolicyConfig, loaded on first use                       # data.Layout, discovered on first use
     bins_cache: set | None = None                     # /bin tools present in this workspace
 
     @property
@@ -47,6 +48,27 @@ class TrialDeps:
     def kind_of(self, path: str) -> str | None:
         """Record kind of a path under /proc (product, store, employee, basket, payment, return, customer)."""
         return self.layout().kind_of_path(path.split("#")[0]) if path.startswith("/proc/") else None
+
+    def config(self):
+        """This workspace's conventions and policy parameters (policy/config.py), loaded once per trial."""
+        if self.config_cache is None:
+            from ecom1.agent.policy import config
+            self.config_cache = config.load(self.vm)
+        return self.config_cache
+
+    @property
+    def yes_no(self):
+        """The workspace's yes/no answer format (answer.format.YesNo), or None when its rules state none."""
+        from ecom1.agent.answer.format import YesNo, parse_yes_no
+        cfg = self.config()
+        if not getattr(cfg, "yes_token", None):
+            return None
+        exact = getattr(cfg, "yes_no_exact", None)
+        if exact is None:  # mode not in config yet: read it from the same AGENTS.MD sentence
+            from ecom1.agent.policy.config import AGENTS
+            stated = parse_yes_no(getattr(cfg, "docs", {}).get(AGENTS, ""))
+            exact = stated.exact if stated else True
+        return YesNo(cfg.yes_token, cfg.no_token, exact)
 
     def bins(self) -> set[str]:
         """The /bin tools this workspace has (DEV and PROD differ: /bin/refund, /bin/availability, ...)."""
@@ -68,7 +90,7 @@ def norm(path: str) -> str | None:
 
 
 def parse_identity(id_output: str) -> tuple[str, list[str]]:
+    from ecom1.agent.data import normalize_roles
     user = re.search(r"^user:\s*(\S+)", id_output, re.M)
     roles = re.search(r"^roles:\s*(.+)$", id_output, re.M)
-    return (user.group(1) if user else "",
-            [r.strip().lower() for r in roles.group(1).split(",")] if roles else [])
+    return (user.group(1) if user else "", normalize_roles(roles.group(1).split(",")) if roles else [])

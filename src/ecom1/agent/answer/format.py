@@ -1,7 +1,7 @@
 """The answer format a request asks for, checked and repaired in code.
 
 `answer_spec` reads the requested pattern from the task text ("<COUNT:%d>", "EUR %d.%02d", a tab-separated table);
-`check_pattern` / `fix_pattern` validate and repair a message against it; yes/no questions get a <YES>/<NO> token.
+`check_pattern` / `fix_pattern` validate and repair a message against it; yes/no answers follow the format the workspace rules state.
 """
 
 import re
@@ -100,30 +100,79 @@ def fix_pattern(spec: AnswerSpec, message: str) -> str:
     return message
 
 
-# --- yes/no tokens ---------------------------------------------------------------
+# --- yes/no tokens: the format is the workspace's own (AGENTS.MD), never assumed ---------------
 
-_YES_WORD = re.compile(r"^\W*(yes|yep|yeah|correct)\b", re.I)
-_NO_WORD = re.compile(r"^\W*(no|nope)\b", re.I)
+_YES_WORD = re.compile(r"^\W*(yes|yep|yeah|correct|ja|true)\b", re.I)
+_NO_WORD = re.compile(r"^\W*(no|nope|nein|false)\b", re.I)
 _YESNO_Q = re.compile(
-    r"(?:^|[.!?,;\n]\s*)(?:do|does|did|is|are|was|were|would|will|has|have|can we|could we|should we)\b(?![^?]*\b(?:please)\b)[^?]*\?",
+    r"(?:^|[.!?,;\n]\s*)(?:do|does|did|is|are|was|were|would|will|has|have|can we|could we|can i|could i|should we)\b"
+    r"(?![^?]*\b(?:please)\b)[^?]*\?",
     re.I)
-_HAS_TOKEN = re.compile(r"<\s*(YES|NO)\s*>", re.I)
+
+
+@dataclass(frozen=True)
+class YesNo:
+    yes: str
+    no: str
+    exact: bool          # "answer exactly X or Y" (message is the token) vs "include X or Y" (token in the message)
+
+
+def parse_yes_no(rules_text: str) -> YesNo | None:
+    """The yes/no answer format a workspace's rules state, e.g. 'For yes/no answers, answer exactly `TRUE(1)` or
+    `FALSE(0)`' or 'include <YES> or <NO> tokens'. None when the rules state none."""
+    for para in re.split(r"\n\s*\n", rules_text):
+        flat = " ".join(para.split())
+        if not re.search(r"yes\s*/\s*no|yes or no", flat, re.I):
+            continue
+        tokens = re.findall(r"`([^`]+)`", flat) or re.findall(r"<[A-Za-z]+>", flat)
+        if len(tokens) >= 2:
+            return YesNo(tokens[0].strip(), tokens[1].strip(), bool(re.search(r"\bexactly\b", flat, re.I)))
+    return None
+
+
+def _has(token: str, message: str) -> bool:
+    return bool(re.search(r"(?<![\w(])" + re.escape(token) + r"(?![\w)])", message))
+
+
+def yes_no_polarity(message: str, yn: YesNo | None) -> bool | None:
+    """True (yes) / False (no) / None (unclear), from the workspace tokens first, then plain words."""
+    m = message.strip()
+    if yn and m in (yn.yes, yn.no):
+        return m == yn.yes
+    # a leading yes/no word decides before tokens found inside the text ('No, only 1 left.' with tokens 1/0)
+    if _YES_WORD.match(m) or re.match(r"^\W*<YES>", m, re.I):
+        return True
+    if _NO_WORD.match(m) or re.match(r"^\W*<NO>", m, re.I):
+        return False
+    if yn:
+        y, n = _has(yn.yes, m), _has(yn.no, m)
+        if y != n:
+            return y
+    return None
 
 
 def is_yes_no_question(task_text: str) -> bool:
-    if re.search(r"<YES>|<NO>|\byes/no\b", task_text, re.I):
+    if re.search(r"<YES>|<NO>|\byes\s*/\s*no\b", task_text, re.I):
         return True
     return bool(_YESNO_Q.search(task_text))
 
 
-def add_yes_no_token(message: str) -> str:
-    if _HAS_TOKEN.search(message):
+def apply_yes_no(message: str, yn: YesNo | None) -> str:
+    """The message in the workspace's yes/no format (unchanged when the format or the polarity is unknown)."""
+    if yn is None:
         return message
-    if _YES_WORD.match(message):
-        return f"<YES> {message}"
-    if _NO_WORD.match(message):
-        return f"<NO> {message}"
-    return message
+    pol = yes_no_polarity(message, yn)
+    if pol is None:
+        return message
+    token = yn.yes if pol else yn.no
+    if yn.exact:
+        return token
+    return message if _has(token, message) else f"{token} {message}"
+
+
+def yes_no_ok(message: str, yn: YesNo | None) -> bool:
+    """Whether a message already satisfies the workspace's format (or can be made to, in code)."""
+    return yn is None or yes_no_polarity(message, yn) is not None
 
 
 # --- refs ----------------------------------------------------------------------------
