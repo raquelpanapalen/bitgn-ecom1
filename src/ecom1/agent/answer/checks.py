@@ -435,6 +435,27 @@ def crosslist_answer_refs(deps: TrialDeps, refs: list[str]) -> list[str]:
     return kept
 
 
+def inventory_export_refs(deps: TrialDeps, refs: list[str]) -> list[str]:
+    """An inventory export rests on the branch's inventory record: a product row the branch does not list is the
+    policy's default 0, not a value read from anywhere, so only products the cited branch's inventory lists are cited
+    with it (the policy, the branch and those products)."""
+    if not (any(a.startswith("write_file ") for a in deps.actions) and re.search(r"\binventory\b", deps.task_text, re.I)):
+        return refs
+    from ecom1.agent import data
+    stores = [r for r in refs if deps.kind_of(r) == "store"]
+    if not stores:
+        return refs
+    listed: set[str] = set()
+    for st in stores:
+        rec = data.read_json(deps.vm, st) or {}
+        listed |= {str(i.get("sku")) for i in (data.field(rec, "inventory") or []) if isinstance(i, dict)}
+    kept = [r for r in refs if deps.kind_of(r) != "product"
+            or str(data.field(data.read_json(deps.vm, r) or {}, "sku", r.rsplit("/", 1)[-1][:-5])) in listed]
+    if kept != refs:
+        deps.checks.append({"inventory_export_dropped": [r for r in refs if r not in kept]})
+    return kept
+
+
 def actor_refs(deps: TrialDeps, outcome: str) -> list[str]:
     """A staff requester's own employee record, when their role decided: a policy verdict ran, or they were refused
     (also when the model refused without calling the guarded tool)."""
@@ -543,6 +564,7 @@ def to_request(ans: Answer, deps: TrialDeps) -> AnswerRequest:
     refs = drop_other_candidates(deps, ans.outcome, refs)
     refs = drop_unlinked_after_basket_action(deps, ans.outcome, refs)
     refs = crosslist_answer_refs(deps, refs)
+    refs = inventory_export_refs(deps, refs)
     timed = exact_times(deps, message)
     if timed != message:
         deps.checks.append({"exact_times": timed})

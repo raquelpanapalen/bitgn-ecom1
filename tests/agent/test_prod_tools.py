@@ -414,3 +414,21 @@ def test_doc_whose_workaround_was_used_is_cited():
     assert followed_doc_refs(d) == ["/docs/updates/sql-scratch.md"]
     d.bin_calls = ["/bin/sql 'select 1'"]
     assert followed_doc_refs(d) == []
+
+
+def test_inventory_export_cites_only_products_the_branch_lists():
+    import json
+    from ecom1.agent.answer.checks import inventory_export_refs
+    from ecom1.agent.deps import TrialDeps
+    from tests.agent.test_agent import FakeVM
+    store = "/proc/locations/Vienna/store-vie-x.json"
+    vm = FakeVM({store: json.dumps({"id": "store-vie-x", "name": "PowerTools X", "is_open": True, "lat": 1, "lon": 2,
+                                    "inventory": [{"sku": "PT-A", "on_hand": 1, "reserved": 0}]}),
+                 "/proc/catalog/B/PT-A.json": json.dumps({"sku": "PT-A", "family_id": "fam-1", "price_cents": 1}),
+                 "/proc/catalog/B/PT-B.json": json.dumps({"sku": "PT-B", "family_id": "fam-1", "price_cents": 1}),
+                 "/docs/availability-checks.md": "x"})
+    deps = TrialDeps(vm=vm, task_text="Create an inventory CSV export at /exports/i.csv for X. Include family_id fam-1")
+    refs = ["/docs/availability-checks.md", store, "/proc/catalog/B/PT-A.json", "/proc/catalog/B/PT-B.json"]
+    assert inventory_export_refs(deps, refs) == refs                      # nothing written: unchanged
+    deps.actions.append("write_file /exports/i.csv")
+    assert inventory_export_refs(deps, refs) == refs[:3]
