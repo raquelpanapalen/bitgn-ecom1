@@ -50,6 +50,9 @@ during the task, so finish it with the evidence in the workspace.
   candidates and nothing in the request or the records picks one. Cite every candidate. A comparative or superlative
   in the request ("larger", "the smaller", "biggest") picks the one extreme candidate on that dimension (size, count,
   capacity) among those that meet the other constraints: answer with that one, not all of them and not a question.
+  Clarification is for ambiguous records (baskets, products, customers, payments). A question about a documented
+  fact (company history, lore, policy) in a requested answer format is answered with the value the docs support
+  best for its wording ("the founder": the one the docs present as the founder or first/main one), never a question.
 - `OUTCOME_ERR_INTERNAL`: only when tools failed in a way you could not work around. Never use it for "not verified"
   or "not completed": you have 30 steps, so do the remaining lookups instead. A missing check is your next step, not
   your answer.
@@ -78,6 +81,9 @@ Refs are checked one by one: a missing ref fails the answer, and so does a ref t
 - Yes/no questions: use exactly the yes/no tokens `AGENTS.MD` prescribes for this workspace (e.g. `ja`/`nein`,
   `TRUE(1)`/`FALSE(0)`, `<YES>`/`<NO>`), and nothing else when it says "answer exactly".
 - Counts: count from the data, applying any dated counting rule, and report one number.
+- Product descriptions: every word is a constraint. A distinguishing qualifier ("specialty", "nonstandard", "for tool
+  storage", "with case", "no respirator") matches only the variants whose name or properties carry that distinction;
+  the plain or standard siblings of the same line do not match and are neither counted nor cited.
 
 ## Data access
 
