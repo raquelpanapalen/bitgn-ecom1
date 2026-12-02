@@ -117,19 +117,6 @@ class YesNo:
     exact: bool          # "answer exactly X or Y" (message is the token) vs "include X or Y" (token in the message)
 
 
-def parse_yes_no(rules_text: str) -> YesNo | None:
-    """The yes/no answer format a workspace's rules state, e.g. 'For yes/no answers, answer exactly `TRUE(1)` or
-    `FALSE(0)`' or 'include <YES> or <NO> tokens'. None when the rules state none."""
-    for para in re.split(r"\n\s*\n", rules_text):
-        flat = " ".join(para.split())
-        if not re.search(r"yes\s*/\s*no|yes or no", flat, re.I):
-            continue
-        tokens = re.findall(r"`([^`]+)`", flat) or re.findall(r"<[A-Za-z]+>", flat)
-        if len(tokens) >= 2:
-            return YesNo(tokens[0].strip(), tokens[1].strip(), bool(re.search(r"\bexactly\b", flat, re.I)))
-    return None
-
-
 def _has(token: str, message: str) -> bool:
     return bool(re.search(r"(?<![\w(])" + re.escape(token) + r"(?![\w)])", message))
 

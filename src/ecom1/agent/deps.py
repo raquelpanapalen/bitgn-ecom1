@@ -62,16 +62,11 @@ class TrialDeps:
     @property
     def yes_no(self):
         """The workspace's yes/no answer format (answer.format.YesNo), or None when its rules state none."""
-        from ecom1.agent.answer.format import YesNo, parse_yes_no
+        from ecom1.agent.answer.format import YesNo
         cfg = self.config()
         if not getattr(cfg, "yes_token", None):
             return None
-        exact = getattr(cfg, "yes_no_exact", None)
-        if exact is None:  # mode not in config yet: read it from the same AGENTS.MD sentence
-            from ecom1.agent.policy.config import AGENTS
-            stated = parse_yes_no(getattr(cfg, "docs", {}).get(AGENTS, ""))
-            exact = stated.exact if stated else True
-        return YesNo(cfg.yes_token, cfg.no_token, exact)
+        return YesNo(cfg.yes_token, cfg.no_token, bool(getattr(cfg, "yes_no_exact", True)))
 
     def bins(self) -> set[str]:
         """The /bin tools this workspace has (DEV and PROD differ: /bin/refund, /bin/availability, ...)."""

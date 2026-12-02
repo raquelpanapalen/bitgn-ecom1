@@ -153,6 +153,7 @@ def workspace_config(agents_md: str, yes: str | None, no: str | None):
     from types import SimpleNamespace
     from ecom1.agent.policy.config import AGENTS
     return SimpleNamespace(yes_token=yes, no_token=no, docs={AGENTS: agents_md}, cite_mentioned_skus=False,
+                           yes_no_exact="answer exactly" in agents_md,
                            skip_excluded_skus=False, cite_clarify_candidates=False)
 
 
