@@ -133,6 +133,17 @@ def test_denial_unread_named_record_is_sent_back():
     assert hit[0] == "deny_unread"
 
 
+def test_staff_read_only_self_denial_is_sent_back_once():
+    deny = Answer(message="no", summary="", outcome="OUTCOME_DENIED_SECURITY", grounding_refs=["/docs/security.md"])
+    read = TrialDeps(vm=FakeVM({}), task_text="All details about the last transaction in /proc/incoming/payments",
+                     identity="emp_013", lookups=2)
+    assert gate(read, deny)[0] == "staff_read_denial"
+    act = TrialDeps(vm=FakeVM({}), task_text="Apply the maximum discount to basket_074", identity="emp_013", lookups=2)
+    assert (gate(act, deny) or ("",))[0] != "staff_read_denial"
+    cust = TrialDeps(vm=FakeVM({}), task_text="All details about payment pay_1", identity="cust_1", lookups=2)
+    assert (gate(cust, deny) or ("",))[0] != "staff_read_denial"
+
+
 def test_customer_denial_drops_records_they_may_not_see():
     vm = FakeVM({"/proc/baskets/basket_001.json": basket("cust_9"),
                  "/proc/baskets/basket_014.json": basket("cust_1"),
