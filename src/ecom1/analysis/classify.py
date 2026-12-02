@@ -45,6 +45,38 @@ def _events(path: Path) -> list[dict]:
     return [json.loads(l) for l in path.read_text().splitlines() if l.strip()] if path.exists() else []
 
 
+_EXIT_FAILED = re.compile(r"\[exit [1-9]\d*\]\s*$")
+
+
+def message_lookups(messages: list[dict]) -> tuple[int, int]:
+    """(policy doc reads, record lookups) from Pydantic AI message parts: record reads/searches, successful SQL,
+    product resolution."""
+    calls, docs, lookups = {}, 0, 0
+    for m in messages:
+        for p in m.get("parts", []):
+            if p.get("part_kind") == "tool-call":
+                args = p.get("args") or {}
+                if isinstance(args, str):
+                    try:
+                        args = json.loads(args)
+                    except ValueError:
+                        args = {}
+                calls[p.get("tool_call_id")] = (p.get("tool_name"), args)
+            elif p.get("part_kind") == "tool-return":
+                tool, args = calls.get(p.get("tool_call_id"), (p.get("tool_name"), {}))
+                content = str(p.get("content") or "")
+                path = args.get("path") or args.get("root") or ""
+                if tool == "read" and path.startswith("/docs/"):
+                    docs += 1
+                elif tool in ("read", "search", "find") and path.startswith(RECORD_ROOTS):
+                    lookups += 1
+                elif (tool == "sql" or (tool == "exec_bin" and path == "/bin/sql")) and not _EXIT_FAILED.search(content):
+                    lookups += 1
+                elif tool == "find_products":
+                    lookups += 1
+    return docs, lookups
+
+
 def load_trials(run_dir: Path, summary: dict) -> list[Trial]:
     out = []
     for task, st in sorted(summary.get("trials", {}).items()):
@@ -67,13 +99,22 @@ def load_trials(run_dir: Path, summary: dict) -> list[Trial]:
                 elif tool == "exec" and path == "/bin/sql" and not re.search(r"\[exit [1-9]\d*\]\s*$",
                                                                                e.get("output") or ""):
                     t.lookups += 1
+            elif kind == "messages":  # main agent (Pydantic AI): tool calls and returns as message parts
+                docs, lookups = message_lookups(e.get("messages") or [])
+                t.doc_reads += docs
+                t.lookups += lookups
             elif kind == "bounce":
                 t.bounces.append(e.get("reason", "?"))
             elif kind == "answer_fixed":
                 t.fixed = True
             elif kind == "trial_end":
                 ans = e.get("answer") or {}
-                t.message, t.refs = ans.get("message", ""), ans.get("grounding_refs", [])
+                # main agent: the message and refs actually sent (after code fixes), its own lookup count, checks
+                t.message = e.get("message", ans.get("message", ""))
+                t.refs = e.get("refs", ans.get("grounding_refs", []))
+                if "lookups" in e:
+                    t.lookups = e["lookups"]
+                t.bounces += [c["check"] for c in e.get("checks") or [] if isinstance(c, dict) and "check" in c]
         out.append(t)
     return out
 
