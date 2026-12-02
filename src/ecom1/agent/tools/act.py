@@ -45,7 +45,9 @@ def reread(deps: TrialDeps, record_id: str | None, kind: str | None) -> str:
     path, rec = found
     deps.read.add(path)
     deps.seen.add(path)
-    return f"\n\nrecord after the action ({path}):\n{json.dumps(rec, indent=2)}"
+    text = json.dumps(rec, indent=2)
+    _see(deps, text)
+    return f"\n\nrecord after the action ({path}):\n{text}"
 
 
 def missing_tool(path: str) -> str:

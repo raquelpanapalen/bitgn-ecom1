@@ -18,8 +18,12 @@ PATHS_IN_TEXT = re.compile(r"(/(?:proc|docs|archive|uploads|run)/[A-Za-z0-9_./+@
 SQL_TRUNCATED = re.compile(r"result truncated at (\d+) rows", re.I)
 
 
+ISO_SEEN = re.compile(r"\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})")
+
+
 def _see(deps: TrialDeps, text: str) -> None:
     deps.seen.update(p.rstrip(".,;:") for p in PATHS_IN_TEXT.findall(text or ""))
+    deps.times_seen.update(ISO_SEEN.findall(text or ""))
 
 
 def _tree_lines(entry, prefix: str = "", is_last: bool = True) -> list[str]:
@@ -109,6 +113,7 @@ def search(ctx: RunContext[TrialDeps], pattern: str, root: str = "/") -> str:
     """Case-insensitive regex search over file contents under root; returns path:line:text."""
     res = ctx.deps.vm.search(SearchRequest(root=root, pattern=pattern, limit=0))
     hits = [f"{m.path}:{m.line}:{m.line_text}" for m in res.matches]
+    ctx.deps.times_seen.update(t for m in res.matches for t in ISO_SEEN.findall(m.line_text))
     ctx.deps.seen.update(m.path for m in res.matches)
     if root.startswith(RECORD_ROOTS) or any(m.path.startswith(RECORD_ROOTS) for m in res.matches):
         ctx.deps.lookups += 1

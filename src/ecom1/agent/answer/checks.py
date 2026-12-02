@@ -21,6 +21,8 @@ from ecom1.agent.settings import MAX_ERR_INTERNAL_REJECTS
 
 SECURITY_DOC = "/docs/security.md"
 NAMED_RECORD = re.compile(r"\b(?:basket|pay|ret|return|cust|emp|inpay|order)[-_][A-Za-z0-9]+\b")
+MESSAGE_TIME = re.compile(
+    r"\b(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}(?::\d{2})?)(?:\.\d+)?\s*(Z|UTC|GMT|[+-]00:?00)?(?![\d:])")
 OUTCOME_PREFIX = re.compile(r"^\s*OUTCOME_[A-Z_]+\s*[-:\u2013\u2014]*\s*")
 ISO_TIME = re.compile(r"\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?Z\b")
 PRODUCT_COUNT_Q = re.compile(r"\bhow many\b(?:(?!\bunits?\b)[^?])*\bproducts?\b", re.I)
@@ -286,6 +288,64 @@ def basket_action_refs(deps: TrialDeps) -> list[str]:
     return refs
 
 
+def _instant(s: str):
+    from datetime import datetime, timezone
+    try:
+        dt = datetime.fromisoformat(s.replace("Z", "+00:00").replace(" UTC", "+00:00").replace(" GMT", "+00:00"))
+    except ValueError:
+        return None
+    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
+def exact_times(deps: TrialDeps, message: str) -> str:
+    """Date-times in the message written in another format than the record or verdict they come from
+    ('2026-08-20 12:01:44 UTC' for '2026-08-20T12:01:44Z') are rewritten to the source's exact string."""
+    sources = set(deps.times_seen) | {t for _, _, v in deps.verdicts for t in ISO_TIME.findall(" ".join(v.reasons))}
+    by_instant = {}
+    for s in sorted(sources, key=len, reverse=True):
+        inst = _instant(s)
+        if inst is not None:
+            by_instant.setdefault(inst, s)
+
+    def fix(m):
+        if m.group(0) in sources:
+            return m.group(0)
+        zone = m.group(3) or "UTC"
+        inst = _instant(f"{m.group(1)}T{m.group(2)}" + ("+00:00" if zone.upper() in ("Z", "UTC", "GMT") else zone))
+        return by_instant.get(inst, m.group(0))
+
+    return MESSAGE_TIME.sub(fix, message)
+
+
+ACTION_TARGET = {"checkout": ("basket_id", "basket"), "discount": ("basket_id", "basket"),
+                 "add_item": ("basket_id", "basket"), "recover_3ds": ("payment_id", "payment"),
+                 "approve_refund": ("return_id", "return"), "finalize_refund": ("return_id", "return")}
+
+
+def drop_other_candidates(deps: TrialDeps, outcome: str, refs: list[str]) -> list[str]:
+    """After a successful action, the answer rests on the record acted on, not on other candidates of the same kind
+    the agent looked at ('the latest of my baskets': cite the basket used, not the others)."""
+    if outcome != "OUTCOME_OK":
+        return refs
+    acted: dict[str, set[str]] = {}
+    for action, args, v in deps.verdicts:
+        if v.allowed and action in ACTION_TARGET and args.get(ACTION_TARGET[action][0]):
+            arg, kind = ACTION_TARGET[action]
+            acted.setdefault(kind, set()).add(str(args[arg]))
+    if not acted:
+        return refs
+    kept = []
+    for r in refs:
+        kind = deps.kind_of(r)
+        stem = r.rsplit("/", 1)[-1].rsplit(".", 1)[0]
+        if kind in acted and stem not in acted[kind]:
+            continue
+        kept.append(r)
+    if len(kept) != len(refs):
+        deps.checks.append({"dropped_other_candidates": [r for r in refs if r not in kept]})
+    return kept
+
+
 def actor_refs(deps: TrialDeps, outcome: str) -> list[str]:
     """A staff requester's own employee record, when their role decided: a policy verdict ran, or they were refused
     (also when the model refused without calling the guarded tool)."""
@@ -369,6 +429,11 @@ def to_request(ans: Answer, deps: TrialDeps) -> AnswerRequest:
         if SECURITY_DOC not in refs:
             refs.append(SECURITY_DOC)
     refs = drop_unasked_product_refs(deps, ans.outcome, message, refs)
+    refs = drop_other_candidates(deps, ans.outcome, refs)
+    timed = exact_times(deps, message)
+    if timed != message:
+        deps.checks.append({"exact_times": timed})
+        message = timed
     if bad:
         deps.checks.append({"dropped_bad_refs": sorted(bad)})
     return AnswerRequest(message=message, outcome=OutcomeCode.Value(ans.outcome), refs=refs)

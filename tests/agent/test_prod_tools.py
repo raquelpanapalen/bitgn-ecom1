@@ -331,3 +331,29 @@ def test_stores_named_in_full_are_cited_employees_only_for_staff():
     assert "/proc/locations/Graz/store-graz-center.json" in refs and not [r for r in refs if "/staff/" in r]
     staff = TrialDeps(vm=vm, task_text=task, identity="emp-0001", roles=["employee"], config_cache=_cfg())
     assert "/proc/staff/store-graz-center/emp-0007.json" in to_request(_answer("ok", []), staff).refs
+
+
+def test_times_in_the_message_use_the_source_string():
+    from ecom1.agent.answer.checks import exact_times
+    deps = TrialDeps(vm=prod_vm(), task_text="t")
+    deps.times_seen.update({"2026-08-20T12:01:44Z", "2026-08-20T11:01:44Z"})
+    msg = "Retry time is 2026-08-20 12:01:44 UTC; now 11:01:44 UTC. Or 2026-08-20T12:01:44+00:00. Not 2026-08-21 09:00 UTC."
+    out = exact_times(deps, msg)
+    assert out == ("Retry time is 2026-08-20T12:01:44Z; now 11:01:44 UTC. Or 2026-08-20T12:01:44Z. "
+                   "Not 2026-08-21 09:00 UTC.")
+    assert exact_times(deps, "at 2026-08-20T12:01:44Z") == "at 2026-08-20T12:01:44Z"
+
+
+def test_successful_action_cites_only_the_record_acted_on():
+    from ecom1.agent.answer.checks import to_request
+    from ecom1.agent.policy.guard import Verdict
+    vm = prod_vm()
+    vm.files["/proc/carts/cust-0104/basket-0044.json"] = json.dumps(
+        {"id": "basket-0044", "customer_id": "cust-0104", "status": "active", "lines": []})
+    deps = TrialDeps(vm=vm, task_text="Put one PT-A in my latest basket.", identity="cust-0104", roles=["customer"],
+                     config_cache=_cfg())
+    deps.verdicts.append(("add_item", {"basket_id": "basket-0043", "sku": "PT-A"}, Verdict(True, "OUTCOME_OK", [], [])))
+    refs = ["/proc/carts/cust-0104/basket-0043.json", "/proc/carts/cust-0104/basket-0044.json"]
+    req = to_request(_answer("Added.", refs), deps)
+    assert "/proc/carts/cust-0104/basket-0043.json" in req.refs
+    assert "/proc/carts/cust-0104/basket-0044.json" not in req.refs
