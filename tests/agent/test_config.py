@@ -48,3 +48,15 @@ def test_dev_phrasing():
 def test_missing_docs_leave_parameters_unknown():
     cfg = config.load(FakeVM({"/docs/security.md": "x"}), use_decisions=False)
     assert cfg.max_pct_any is None and cfg.reason_codes == set()
+
+
+def test_agents_conventions_and_roles():
+    from ecom1.agent import data
+    cfg = config.load(FakeVM({"/AGENTS.MD": "For yes/no answers, answer exactly `TRUE(1)` or `FALSE(0)`.\n"
+                                            "If a request is ambiguous ... cite every candidate product record.",
+                              "/docs/catalogue-lookup.md": "quote all matches and relevant references, mentioned SKUs"}),
+                      use_decisions=False)
+    assert (cfg.yes_token, cfg.no_token) == ("TRUE(1)", "FALSE(0)")
+    assert cfg.cite_mentioned_skus and cfg.cite_clarify_candidates
+    assert data.normalize_roles(["RoleEmployee", "RoleDiscountManager", "refund_manager"]) == \
+        ["employee", "discount_manager", "refund_manager"]

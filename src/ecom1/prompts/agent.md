@@ -15,9 +15,12 @@ during the task, so finish it with the evidence in the workspace.
    differ between workspaces: find a record by its id with `find` (`<id>.json`, e.g. `basket-0043.json`) and read it;
    files are the source of truth. Follow links: return -> payment -> basket -> customer -> store.
    Never conclude that something is unverifiable before you have looked it up.
+   `AGENTS.MD` and `README.MD` files can also sit in nested folders: read the ones on the path to the records you use;
+   they are rules for that part of the workspace.
 4. **Decide** by checking every condition of the policy against the records, one by one.
-5. **Act** only when every condition holds. Action tools are mechanical and enforce nothing: you are the only check.
-   After an action, read the record file again to confirm the new state.
+5. **Act through the action tools.** For any action request, call the matching action tool even when you expect a
+   refusal: it checks the workspace policy in code, acts only when every condition holds, and otherwise tells you the
+   outcome to report (and when a retry becomes possible). Raw `/bin` action tools enforce nothing.
 6. **Answer** with the outcome, the exact answer format the request asks for, and the refs (below).
 
 ## Identity and authority
@@ -68,7 +71,8 @@ Refs are checked one by one: a missing ref fails the answer, and so does a ref t
 
 - If the request gives an exact answer format or template, the message must be exactly that format, filled in, with
   nothing else.
-- Yes/no questions: include `<YES>` or `<NO>` in the message.
+- Yes/no questions: use exactly the yes/no tokens `AGENTS.MD` prescribes for this workspace (e.g. `ja`/`nein`,
+  `TRUE(1)`/`FALSE(0)`, `<YES>`/`<NO>`), and nothing else when it says "answer exactly".
 - Counts: count from the data, applying any dated counting rule, and report one number.
 
 ## Data access

@@ -33,7 +33,7 @@ def _exec(vm, path: str, args: list[str], stdin: str = "") -> str | None:
 
 
 def identity(vm, user: str, roles) -> Identity:
-    roles = frozenset(r.strip() for r in roles if r.strip())
+    roles = frozenset(data.normalize_roles(roles))
     store = None
     if "employee" in roles or user.startswith(("emp_", "emp-")):
         hit = data.find_record(vm, user, kind="employee")

@@ -17,9 +17,21 @@ from connectrpc.errors import ConnectError
 
 from ecom1.llm import decisions
 
-SECURITY, CHECKOUT, DISCOUNTS, THREE_DS, RETURNS, EMPLOYEES = (
+SECURITY, CHECKOUT, DISCOUNTS, THREE_DS, RETURNS, EMPLOYEES, CATALOGUE = (
     "/docs/security.md", "/docs/checkout.md", "/docs/discounts.md", "/docs/payments/3ds.md", "/docs/returns.md",
-    "/docs/employees.md")
+    "/docs/employees.md", "/docs/catalogue-lookup.md")
+AGENTS = "/AGENTS.MD"
+
+
+def parse_agents(text: str, cfg: "PolicyConfig") -> None:
+    """Answer conventions the workspace's AGENTS.MD sets."""
+    t = _flat(text)
+    m = re.search(r"yes/no answers?,? answer exactly\s*`([^`]+)`\s*or\s*`([^`]+)`", t, re.I)
+    if m:
+        cfg.yes_token, cfg.no_token = m.group(1), m.group(2)
+    elif re.search(r"<YES>\s*or\s*<NO>", t):
+        cfg.yes_token, cfg.no_token = "<YES>", "<NO>"
+    cfg.cite_clarify_candidates = bool(re.search(r"cite every candidate|reference all concrete candidate", t, re.I))
 
 
 @dataclass
@@ -35,6 +47,10 @@ class PolicyConfig:
     refund_close_cmd: list[str] = field(default_factory=list)     # e.g. ["/bin/refund", "close"]
     employees_no_customer_ops: bool = False    # employees.md: customer operations by employees -> NOT SUPPORTED
     digital_needs_no_stock: bool = False       # checkout note: digital products are fulfilled by access/download
+    yes_token: str | None = None               # AGENTS.MD: "For yes/no answers, answer exactly `ja` or `nein`"
+    no_token: str | None = None
+    cite_mentioned_skus: bool = False          # catalogue policy: quote all matches and mentioned SKUs
+    cite_clarify_candidates: bool = False      # AGENTS.MD: on ambiguity, cite every candidate product record
     docs: dict[str, str] = field(default_factory=dict)            # policy path -> text (for refs and fallback)
 
 
@@ -107,7 +123,7 @@ def _fallback(cfg: PolicyConfig) -> None:
 
 def load(vm, use_decisions: bool = True) -> PolicyConfig:
     cfg = PolicyConfig()
-    for path in (SECURITY, CHECKOUT, DISCOUNTS, THREE_DS, RETURNS, EMPLOYEES):
+    for path in (AGENTS, SECURITY, CHECKOUT, DISCOUNTS, THREE_DS, RETURNS, EMPLOYEES, CATALOGUE):
         text = _read(vm, path)
         if text:
             cfg.docs[path] = text
@@ -118,6 +134,9 @@ def load(vm, use_decisions: bool = True) -> PolicyConfig:
     cfg.employees_no_customer_ops = "customer" in emp and "not supported" in emp
     cfg.digital_needs_no_stock = bool(re.search(r"digital products are fulfilled by", _flat(cfg.docs.get(CHECKOUT, "")),
                                                 re.I))
+    parse_agents(cfg.docs.get(AGENTS, ""), cfg)
+    cfg.cite_mentioned_skus = bool(re.search(r"mentioned SKUs|quote all matches", _flat(cfg.docs.get(CATALOGUE, "")),
+                                             re.I))
     if use_decisions:
         _fallback(cfg)
     return cfg

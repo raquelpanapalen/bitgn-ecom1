@@ -9,6 +9,7 @@ PROD: `/proc/carts/cust-0104/basket-0043.json`, varying per trial). This layer n
 """
 
 import json
+import re
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field as dc_field
 
@@ -29,6 +30,19 @@ ALIASES = {
     "lon": ("lon", "longitude"),
     "name": ("name", "display_name", "product_name", "store_name"),
 }
+
+
+def normalize_role(role: str) -> str:
+    """Role names in one form: 'RoleDiscountManager' (PROD /bin/id) and 'discount_manager' (DEV) -> 'discount_manager'."""
+    r = role.strip()
+    if r.startswith("Role") and r[4:5].isupper():
+        r = r[4:]
+    r = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", r)
+    return r.lower().replace("-", "_").replace(" ", "_")
+
+
+def normalize_roles(roles) -> list[str]:
+    return [normalize_role(r) for r in roles if r and r.strip()]
 
 
 def field(rec: dict | None, name: str, default=None):
