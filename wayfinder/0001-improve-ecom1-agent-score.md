@@ -32,9 +32,10 @@ workspaces. The experiments that test the spec are run inside this map.
 - **General rules only** (carried over from pac1's main lesson): no rules keyed to a DEV task, its hint or
   its instance values. ECOM regenerates instances per run (other products, baskets and stores under the same
   task id), so instance-tuned rules fail anyway.
-- **Decision-model option (user, 2026-12-02):** when the harness needs a small, fast decision or classification step
-  (e.g. a completion gate, outcome or authority check), the **luna decisions API** can be used instead of a full loop
-  call. An option to weigh, not a requirement.
+- **Code first, decisions for classification (user, 2026-12-02):** "do as much as possible with code, not LLM; if we need
+  classification decisions, use luna decisions instead of a normal luna agent loop or tool". Structure like pac1's core
+  (Pydantic AI). Decisions API: `client.decisions.create(model="gpt-6-luna", input=..., questions=[predicate|choice|score])`,
+  up to 400 questions per call, input tokens only (~300 tokens, ~5 s per call).
 - **Autonomous experiment loop (user, 2026-12-02):** "don't ask me anything related to further experiments". Two
   sessions in a herdr tab build, run and analyse experiments in parallel until results are good; grilling tickets on
   experiment design are decided by the agent and marked as delegated. Log: [experiment log](assets/experiment-log.md).
@@ -68,6 +69,8 @@ workspaces. The experiments that test the spec are run inside this map.
 - [Probe the action tools and runtime limits](0009-probe-action-tools-and-runtime-limits.md): action tools enforce no
   policy (only `recover-3ds` refuses `3ds-status1`); SQL is stale after actions and cut at 100 rows; `search` limit 0 is
   unlimited; `find` is exact-name; `record_path` always passes `stat` ([asset](assets/runtime-probe.md)).
+- [Which pac1 mechanisms port to ECOM?](0007-what-ports-from-pac1.md) (user direction): Pydantic AI core; code decides
+  every computable policy via guarded action tools; decisions API for classification; no "cite everything read".
 - [When is a change a real improvement on ECOM?](0008-real-improvement-test.md) (delegated): 2 DEV runs per candidate,
   keep at ≥ +5 pp over the best mean (3rd run decides in between); PROD totals from a 75% DEV mean on; general rules only.
 
