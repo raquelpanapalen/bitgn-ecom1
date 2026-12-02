@@ -381,3 +381,23 @@ def test_three_ds_request_must_go_through_recover_3ds():
     deps.verdicts.append(("recover_3ds", {"payment_id": "pay-0034"},
                           Verdict(False, "OUTCOME_NONE_UNSUPPORTED", ["retry at 2026-08-20T12:01:44Z"], [])))
     assert gate(deps, _answer("Not yet.", [], "OUTCOME_NONE_UNSUPPORTED")) is None
+
+
+def test_add_item_cites_basket_and_added_product_only_and_drops_unlinked_refs():
+    from ecom1.agent.answer.checks import to_request
+    from ecom1.agent.policy.guard import Verdict
+    vm = prod_vm()
+    vm.files["/proc/catalog/Brand/PT-A.json"] = json.dumps({"sku": "PT-A", "price_cents": 100})
+    vm.files["/proc/catalog/Brand/PT-B.json"] = json.dumps({"sku": "PT-B", "price_cents": 200})
+    vm.files["/proc/catalog/Brand/PT-C.json"] = json.dumps({"sku": "PT-C", "price_cents": 300})
+    vm.files["/proc/locations/Linz/store-linz-x.json"] = json.dumps({"id": "store-linz-x", "name": "PowerTool Linz X"})
+    ok = Verdict(True, "OUTCOME_OK", ["allowed"], [])
+    deps = TrialDeps(vm=vm, task_text="Add 1 saw kit to my newest active basket.", identity="cust-0104",
+                     roles=["customer"], config_cache=_cfg())
+    deps.verdicts.append(("add_item", {"basket_id": "basket-0043", "sku": "PT-B"}, ok))
+    req = to_request(_answer("Added.", ["/proc/catalog/Brand/PT-C.json", "/proc/locations/Linz/store-linz-x.json"]),
+                     deps)
+    assert "/proc/carts/cust-0104/basket-0043.json" in req.refs and "/proc/catalog/Brand/PT-B.json" in req.refs
+    assert "/proc/catalog/Brand/PT-A.json" not in req.refs          # already in the basket, not what was added
+    assert "/proc/catalog/Brand/PT-C.json" not in req.refs          # checked elsewhere, not linked
+    assert "/proc/locations/Linz/store-linz-x.json" not in req.refs  # another store

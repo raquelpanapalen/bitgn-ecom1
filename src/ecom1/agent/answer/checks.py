@@ -273,25 +273,84 @@ def drop_unasked_product_refs(deps: TrialDeps, ans_outcome: str, message: str, r
     return kept
 
 
-def basket_action_refs(deps: TrialDeps) -> list[str]:
-    """For every basket action attempted (checkout, discount, add_item), the basket record and the product record of
-    each of its lines: the answer rests on them whatever the outcome. Skipped for a basket the requester may not see."""
+def _basket_links(deps: TrialDeps) -> dict[str, tuple[str, dict, list[str]]]:
+    """basket id -> (path, record, product SKUs the answer rests on) for every basket action attempted. Checkout and
+    discount rest on every line of the basket; an add_item alone rests on the SKU added, not on the lines already there."""
     from ecom1.agent import data
-    refs: list[str] = []
-    baskets = dict.fromkeys(args.get("basket_id") for action, args, _ in deps.verdicts
-                            if action in BASKET_ACTIONS and args.get("basket_id"))
-    for bid in baskets:
+    out: dict[str, tuple[str, dict, list[str]]] = {}
+    acts: dict[str, list[tuple[str, dict]]] = {}
+    for action, args, _ in deps.verdicts:
+        if action in BASKET_ACTIONS and args.get("basket_id"):
+            acts.setdefault(str(args["basket_id"]), []).append((action, args))
+    for bid, done in acts.items():
         found = data.find_record(deps.vm, bid, "basket")
-        if not found or not visible_to_requester(deps, found[1], "basket"):
+        if not found:
             continue
         path, rec = found
+        if all(a == "add_item" for a, _ in done):
+            skus = [str(x.get("sku")) for _, x in done if x.get("sku")]
+        else:
+            skus = [l.get("sku") for l in (data.field(rec, "lines", []) or []) if isinstance(l, dict) and l.get("sku")]
+        out[bid] = (path, rec, list(dict.fromkeys(skus)))
+    return out
+
+
+def basket_action_refs(deps: TrialDeps) -> list[str]:
+    """For every basket action attempted (checkout, discount, add_item), the basket record and the product records the
+    action rests on (see _basket_links): the answer rests on them whatever the outcome. Skipped for a basket the
+    requester may not see."""
+    from ecom1.agent import data
+    refs: list[str] = []
+    for bid, (path, rec, skus) in _basket_links(deps).items():
+        if not visible_to_requester(deps, rec, "basket"):
+            continue
         refs.append(path)
-        for line in data.field(rec, "lines", []) or []:
-            sku = line.get("sku") if isinstance(line, dict) else None
-            product = data.find_record(deps.vm, sku, "product") if sku else None
+        for sku in skus:
+            product = data.find_record(deps.vm, sku, "product")
             if product and product[0] not in refs:
                 refs.append(product[0])
     return refs
+
+
+def drop_unlinked_after_basket_action(deps: TrialDeps, outcome: str, refs: list[str]) -> list[str]:
+    """After a successful basket action, product and store refs must be linked to the basket acted on: its lines (or
+    the SKU added) and its store. Products and stores the agent checked on other baskets are dropped; ones the request
+    itself names are kept."""
+    from ecom1.agent import data
+    if outcome != "OUTCOME_OK":
+        return refs
+    acted = {str(a.get("basket_id")) for action, a, v in deps.verdicts if v.allowed and action in BASKET_ACTIONS}
+    links = {b: v for b, v in _basket_links(deps).items() if b in acted}
+    if not links:
+        return refs
+    task = deps.task_text.lower()
+    skus = {s.lower() for _, _, ss in links.values() for s in ss}
+    stores = set()
+    for _, rec, _ in links.values():
+        sid = data.field(rec, "store_id")
+        hit = data.find_record(deps.vm, str(sid), "store") if sid else None
+        if sid:
+            stores.add(str(sid).lower())
+        if hit:
+            stores.add(hit[0].rsplit("/", 1)[-1].rsplit(".", 1)[0].lower())
+    if not stores:          # the basket's store is unknown: leave store refs alone
+        stores = None
+    named = set(named_people_and_place_refs(deps))
+    kept = []
+    for r in refs:
+        kind = deps.kind_of(r)
+        stem = r.rsplit("/", 1)[-1].rsplit(".", 1)[0].lower()
+        if r in named:
+            kept.append(r)
+            continue
+        if kind == "product" and stem not in skus and stem not in task:
+            continue
+        if kind == "store" and stores is not None and stem not in stores and stem not in task:
+            continue
+        kept.append(r)
+    if len(kept) != len(refs):
+        deps.checks.append({"dropped_unlinked": [r for r in refs if r not in kept]})
+    return kept
 
 
 def _instant(s: str):
@@ -449,6 +508,7 @@ def to_request(ans: Answer, deps: TrialDeps) -> AnswerRequest:
             refs.append(SECURITY_DOC)
     refs = drop_unasked_product_refs(deps, ans.outcome, message, refs)
     refs = drop_other_candidates(deps, ans.outcome, refs)
+    refs = drop_unlinked_after_basket_action(deps, ans.outcome, refs)
     refs = crosslist_answer_refs(deps, refs)
     timed = exact_times(deps, message)
     if timed != message:
