@@ -57,6 +57,9 @@ workspaces. The experiments that test the spec are run inside this map.
 - [How do the best public ECOM1 agents work?](0004-best-public-ecom1-agents.md): blind Hall of Fame top 85.7, live PROD
   99.1 (luna rows 91–95); refs decide most scores and over-citing fails (unlike pac1); code checks beat prompt rules;
   SQL is unreliable on PROD; DEV predicts PROD poorly and PROD layout differs.
+- [What answer contract does the harness enforce in code?](0010-answer-contract-in-code.md): code owns outcome,
+  answer tokens and refs (guarded verdicts, workspace yes/no tokens, refs added/dropped by what the answer rests on);
+  the model proposes content. E8: DEV 96.0, PROD 94.1.
 - [Snapshot a DEV workspace](0002-snapshot-a-dev-workspace.md): docs and AGENTS.MD identical in all tasks; four
   size-and-date worlds; every SQL record has a `/proc` file (`record_path`), inventory only in SQL; action tools enforce no policy;
   SQL incidents are real; no `context` RPC ([inventory](assets/workspace-inventory.md)).
