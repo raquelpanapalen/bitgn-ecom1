@@ -277,6 +277,16 @@ ASKS_TO_CITE = re.compile(r"\b(?:cite|reference|include the (?:checked|record))"
 COUNT_Q = re.compile(r"\bhow many\b|\b(?:number|count) of\b|#\s*of matching", re.I)
 ONE_PRODUCT_Q = re.compile("\\b\\d+\\s+(?:of|x)\\s+['\"\u2018\u201c][^'\"\u2019\u201d]{3,}['\"\u2019\u201d]", re.I)
 AVAILABILITY_Q = re.compile(r"\bavailab|\bin stock\b|\bstock\b|\binventory\b|\bunits?\b", re.I)
+SOURCE_NOTE = re.compile(r"\b(stale|outdated|trust|rely on|prefer|use)\b[^.!?\n]*\b(sql|db|database|json|files?|projection)\b|"
+                         r"\b(sql|db|database|json|files?|projection)\b[^.!?\n]*\b(stale|outdated|trust|rely on|prefer)\b",
+                         re.I)
+
+
+def question_text(task: str) -> str:
+    """The request without notes about which data source to trust ('availability in JSON is stale, trust SQL'):
+    such a note says where to read, not what is asked."""
+    parts = re.split(r"(?<=[.!?\n])\s+|,\s+(?=\w+\s+(?:in|is|are)\b)", task)
+    return " ".join(p for p in parts if p.rstrip().endswith("?") or not SOURCE_NOTE.search(p))
 
 
 def drop_unasked_product_refs(deps: TrialDeps, ans_outcome: str, message: str, refs: list[str]) -> list[str]:
@@ -287,7 +297,7 @@ def drop_unasked_product_refs(deps: TrialDeps, ans_outcome: str, message: str, r
     if ASKS_TO_CITE.search(deps.task_text) or ans_outcome != "OUTCOME_OK":
         return refs
     negative_exists = bool(EXISTS_Q.search(deps.task_text)) and yes_no_polarity(message, deps.yes_no) is False
-    count_only = (bool(COUNT_Q.search(deps.task_text)) and not AVAILABILITY_Q.search(deps.task_text)
+    count_only = (bool(COUNT_Q.search(deps.task_text)) and not AVAILABILITY_Q.search(question_text(deps.task_text))
                   and not getattr(deps.config(), "cite_mentioned_skus", False))
     if not (negative_exists or count_only):
         return refs

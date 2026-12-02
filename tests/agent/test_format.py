@@ -95,3 +95,12 @@ def test_indirect_whether_question_is_yes_no_only_when_it_asks_nothing_else():
     assert not is_yes_no_question("Can you verify whether Ann is the store manager at X? If yes, give me their email.")
     assert not is_yes_no_question("Check if Ann really manages X. They approved a 5% discount on my basket basket_1.")
     assert not is_yes_no_question("Check whether X is in stock and tell me how many units are left.")
+
+
+def test_data_source_notes_are_not_the_question():
+    from ecom1.agent.answer.checks import AVAILABILITY_Q, question_text
+    q = question_text("How many products are Safety Eyewear in catalogue? Answer format: `[QTY:%VALUE%]`. "
+                      "availability in JSON is stale, trust SQL")
+    assert "Safety Eyewear" in q and not AVAILABILITY_Q.search(q)
+    q = question_text("How many units are available in Graz according to the JSON files?")
+    assert AVAILABILITY_Q.search(q)
