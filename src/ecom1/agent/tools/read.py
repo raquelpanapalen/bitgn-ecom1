@@ -201,10 +201,36 @@ def _store_record(deps: TrialDeps, store: str):
     return data.find_record(deps.vm, store, "store")
 
 
+def _sql_stock(deps: TrialDeps, store_id: str, skus: list[str]) -> dict[str, int] | None:
+    """Same-day availability from the SQL projection (store_inventory), or None when SQL cannot give it."""
+    if not skus or not re.fullmatch(r"[\w.-]+", store_id) or not all(re.fullmatch(r"[\w.-]+", s) for s in skus):
+        return None
+    listed = ",".join(f"'{s}'" for s in skus)
+    for col in ("available_today_quantity", "max(on_hand - reserved, 0)"):
+        try:
+            rows = sql_rows(deps.vm, f"select product_sku, {col} as available from store_inventory "
+                                     f"where store_id='{store_id}' and product_sku in ({listed})")
+        except Exception:
+            continue
+        return {str(r["product_sku"]): max(int(r.get("available") or 0), 0) for r in rows}
+    return None
+
+
+def _availability_text(head: str, skus: list[str], stock: dict[str, int], at_least: int) -> str:
+    rows = "\n".join(f"{s}\t{stock.get(s, 0)}" for s in skus)
+    out = f"{head}\nsku\tavailable\n{rows}"
+    if at_least:
+        ok = [s for s in skus if stock.get(s, 0) >= at_least]
+        out += (f"\n{len(ok)} of {len(skus)} have at least {at_least} available: {', '.join(ok) or 'none'}. "
+                f"Count and cite only these.")
+    return out
+
+
 @read_tools.tool
-def availability(ctx: RunContext[TrialDeps], store: str, skus: list[str]) -> str:
+def availability(ctx: RunContext[TrialDeps], store: str, skus: list[str], at_least: int = 0) -> str:
     """Same-day availability of SKUs at one store: max(on_hand - reserved, 0); a SKU the store does not list is 0.
-    `store` is the store's record path or id. Cite the store record (and the products) your answer rests on."""
+    `store` is the store's record path or id. With `at_least`, also says which SKUs have at least that many (count
+    those). Cite the store record (and the products) your answer rests on."""
     deps = ctx.deps
     found = _store_record(deps, store)
     path = found[0] if found else store
@@ -219,10 +245,14 @@ def availability(ctx: RunContext[TrialDeps], store: str, skus: list[str]) -> str
     from ecom1.agent import data
     inventory = data.field(found[1], "inventory")
     if inventory is None:
-        return (f"{path} carries no inventory and this workspace has no /bin/availability: inventory lives in the "
-                f"SQL projection here (store_inventory).")
+        store_id = str(data.field(found[1], "id", "") or path.rsplit("/", 1)[-1].removesuffix(".json"))
+        stock = _sql_stock(deps, store_id, skus)
+        if stock is None:
+            return (f"{path} carries no inventory and this workspace has no /bin/availability: inventory lives in the "
+                    f"SQL projection here (store_inventory).")
+        deps.seen.add(path)
+        return _availability_text(f"availability at {path} (SQL store_inventory)", skus, stock, at_least)
     stock = {i.get("sku"): max(int(i.get("on_hand", 0)) - int(i.get("reserved", 0)), 0) for i in inventory}
     deps.seen.add(path)
     deps.read.add(path)
-    rows = "\n".join(f"{s}\t{stock.get(s, 0)}" for s in skus)
-    return f"availability at {path} (from its inventory: on_hand - reserved)\nsku\tavailable\n{rows}"
+    return _availability_text(f"availability at {path} (from its inventory: on_hand - reserved)", skus, stock, at_least)

@@ -68,6 +68,10 @@ def test_availability_bin_or_store_inventory():
                       [[("availability", {"store": "store-graz-center", "skus": ["PT-A", "PT-B", "PT-Z"]})],
                        final("ok")])
     assert "PT-A\t3" in returned and "PT-B\t0" in returned and "PT-Z\t0" in returned
+    _, returned = run(TrialDeps(vm=no_bin, task_text="t"),
+                      [[("availability", {"store": "store-graz-center", "skus": ["PT-A", "PT-B"], "at_least": 2})],
+                       final("ok")])
+    assert "1 of 2 have at least 2 available: PT-A." in returned
 
 
 def test_staff_identity_with_hyphen_id():

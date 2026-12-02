@@ -38,3 +38,22 @@ def test_ampere_and_unlisted_unit_suffixes_match():
     v = {"properties": {"current_a": 10, "voltage_v": 12, "flow_lpm": 12, "pack_count": 5}}
     assert satisfies(v, "current 10 a") and satisfies(v, "voltage 12 v") and satisfies(v, "flow 12 lpm")
     assert satisfies(v, "pack count 5") and not satisfies(v, "current 12 a")
+
+
+def test_description_without_leading_article():
+    from ecom1.agent import catalog
+    ds = catalog.describe("Cleaning Liquid from Mellerud in the Mellerud Concentrate MEL Cleaning Liquid line that has "
+                          "volume 500 ml")
+    assert [(d.kind, d.brand) for d in ds] == [("cleaning liquid", "Mellerud")]
+    ds = catalog.describe("Do you have the Drill from Bosch in the Bosch GSR line in the catalogue?")
+    assert [d.kind for d in ds] == ["drill"]
+
+
+def test_unit_value_fallback_and_line_filtered_sql():
+    from ecom1.agent.catalog import Described, satisfies, sql_family
+    v = {"properties": {"lumen": 806, "wattage_w": 8, "fitting": "E27"}}
+    assert satisfies(v, "luminous flux 806 lm") and not satisfies(v, "luminous flux 1055 lm")
+    assert not satisfies(v, "voltage 806 v")
+    seen = []
+    sql_family(lambda q: seen.append(q) or [], Described("", "adhesive", "Soudal", "Soudal Professional Silirub 388-H8G Adhesive and Glue", []))
+    assert "instr(" in seen[0] and "silirub 388-h8g" in seen[0]

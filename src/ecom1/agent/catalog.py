@@ -15,7 +15,7 @@ UNITS = {"mm": "mm", "cm": "cm", "m": "m", "ml": "ml", "l": "l", "g": "g", "kg":
          "a": "a", "hz": "hz", "kw": "kw", "db": "db", "psi": "psi", "kn": "kn", "lb": "lb", "oz": "oz"}
 
 TEMPLATE = re.compile(
-    r"(?:\bthe\s+|^\s*(?=[\w &/-]{1,60}?\s+from\s))(?P<kind>.+?)\s+from\s+(?P<brand>.+?)\s+in\s+the\s+(?P<line>.+?)\s+line"
+    r"(?:\bthe\s+|^\s*(?=(?:(?!\b(?:the|do|does|did|you|we|i|is|are|have|has|sell|stock|carry|how|what|which|can|any)\s)[\w &/-]){1,60}?\s+from\s))(?P<kind>.+?)\s+from\s+(?P<brand>.+?)\s+in\s+the\s+(?P<line>.+?)\s+line"
     r"(?:\s+that\s+(?P<props>[^\t\n]*?))?"
     r"(?=,\s*the\s+.+?\s+from\s|\?|;|\)|\t|\n|\.\s|\.$|\s+in\s+(?:the\s+|our\s+)?catalog|\s+are\s+available|"
     r"\s+(?:is|are)\s+(?:in\s+stock|stocked|carried)|$)",
@@ -81,7 +81,23 @@ def satisfies(variant: dict, clause: str) -> bool:
             props = json.loads(props)
         except ValueError:
             props = {}
-    return any(_same(p, clause) for k, v in props.items() for p in phrases(k, v))
+    return (any(_same(p, clause) for k, v in props.items() for p in phrases(k, v))
+            or any(_unit_value(k, v, clause) for k, v in props.items()))
+
+
+UNIT_WORDS = {"lm": ("lumen", "lumens", "luminous", "flux"), "w": ("watt", "watts", "wattage", "power"),
+              "v": ("volt", "volts", "voltage"), "a": ("amp", "amps", "ampere", "current"),
+              "ah": ("capacity", "ah"), "k": ("kelvin", "temperature"), "ml": ("volume",), "l": ("volume", "capacity")}
+
+
+def _unit_value(key: str, value, clause: str) -> bool:
+    """'luminous flux 806 lm' ~ {'lumen': 806}: the same number, and the key names the clause's unit or quantity."""
+    m = re.fullmatch(r"(.*?)\s*(\d+(?:\.\d+)?)\s*([a-z]+)", clause)
+    if not m or isinstance(value, bool) or not isinstance(value, (int, float)) or float(m.group(2)) != float(value):
+        return False
+    words = set(key.lower().split("_"))
+    unit = m.group(3)
+    return unit in words or bool(words & set(UNIT_WORDS.get(unit, ())))
 
 
 def phrases(key: str, value) -> list[str]:
@@ -121,10 +137,12 @@ def match(d: Described, variants: list[dict]) -> Match:
 
 
 def sql_family(sql_rows, d: Described) -> list[dict]:
-    """Catalogue rows for the described brand (SQL; small: one brand), properties parsed."""
-    q = d.brand.replace("'", "''")
+    """Catalogue rows for the described brand and line (SQL), properties parsed."""
+    q, line = d.brand.replace("'", "''"), norm(d.line).replace("'", "''")
+    # filtered to the described line in SQL: a whole brand can exceed /bin/sql's 100-row cap and lose variants
     rows = sql_rows(f"select product_sku, record_path, brand, series, model, product_name, properties "
-                    f"from product_variants where lower(brand) = lower('{q}');")
+                    f"from product_variants where lower(brand) = lower('{q}') "
+                    f"and instr('{line}', lower(model)) > 0 and instr('{line}', lower(series)) > 0;")
     for r in rows:
         if isinstance(r.get("properties"), str):
             try:
