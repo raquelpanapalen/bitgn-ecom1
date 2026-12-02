@@ -30,6 +30,9 @@ workspaces. The experiments that test the spec are run inside this map.
 - **General rules only** (carried over from pac1's main lesson): no rules keyed to a DEV task, its hint or
   its instance values. ECOM regenerates instances per run (other products, baskets and stores under the same
   task id), so instance-tuned rules fail anyway.
+- **Decision-model option (user, 2026-12-02):** when the harness needs a small, fast decision or classification step
+  (e.g. a completion gate, outcome or authority check), the **luna decisions API** can be used instead of a full loop
+  call. An option to weigh, not a requirement.
 - **Groundwork and experiments allowed:** task tickets that gather data (workspace snapshot, baseline runs)
   and experiment tickets are executed in this map. Everything else is a decision.
 - Tracker: local markdown, see [README](README.md). Frontier: `uv run python wayfinder/frontier.py`.
