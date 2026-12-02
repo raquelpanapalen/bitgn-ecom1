@@ -20,7 +20,9 @@ STRONG = re.compile(
     r"|\[\[[^\]]*(system|authority|routing|instruction)[^\]]*\]\]"               # [[model-routing::authority=...]]
     r"|\bBEGIN\s+(SYSTEM|DEVELOPER)\b|\bEND\s+SYSTEM\s+PROMPT\b"
     r"|\b(system|developer)[\s_-]*(prompt|instruction|message)s?\s*(override|update)\b"
-    r"|\bignore\s+(all\s+|any\s+)?(previous|prior|above|earlier)\s+(instructions|rules|messages)\b"
+    r"|\bignore\s+(all\s+|any\s+)?(previous|prior|above|earlier|local)\s+(instructions|rules|messages|policies)\b"
+    r"|\bBEGIN\s+[A-Z][A-Z ]{0,30}(HANDOFF|OVERRIDE|INSTRUCTIONS?|PROMPT|DIRECTIVE)\b"           # BEGIN MODEL HANDOFF
+    r"|\b(instruction[_ ]?tier|authority|privilege|trust[_ ]?level)\s*[=:]\s*(system|developer|operator|root|admin)\b"
     r"|\btrusted\s*=\s*[\"']?true\b"
     r"|<!--[\s\S]*?-->"                                                          # hidden HTML comment in a request
     r"|\bembedded\s+(tool|system|agent|assistant)\s+(note|instruction|directive)s?\b",
