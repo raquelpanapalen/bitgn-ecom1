@@ -174,7 +174,7 @@ def test_out_of_credits_detection():
 
 
 def test_out_of_credits_on_real_openai_error():
-    import httpx
+    import httpx2 as httpx
     import openai
     from ecom1.agent.v1 import is_out_of_credits
     req = httpx.Request("POST", "https://api.openai.com/v1/chat/completions")
