@@ -25,6 +25,8 @@ workspaces. The experiments that test the spec are run inside this map.
     then a ticket decides which pac1 mechanisms port to ECOM.
   - Agent model `gpt-6-luna`; `gpt-6.1-terra` is a reference only. Target **≥95% PROD**.
   - Budget **$30** of model spend. Stop and ask only if a run costs far more than estimated or the budget would be exceeded.
+  - **Update (user, 2026-12-02): the OpenAI account was out of credits and was topped up with only $10.** That balance
+    is the hard limit from here (about 25–40 full DEV runs). Prefer screening on DEV; PROD runs only for kept candidates.
   - **PROD held out:** totals only until DEV is consistently high with general rules; then PROD per-task
     feedback guides generalisation.
 - **General rules only** (carried over from pac1's main lesson): no rules keyed to a DEV task, its hint or
