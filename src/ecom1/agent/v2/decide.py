@@ -4,6 +4,7 @@
 probability. Usage is accumulated in USAGE so callers can account for cost.
 """
 
+import contextvars
 import threading
 
 from openai import OpenAI
@@ -13,6 +14,7 @@ from ecom1.errors import is_out_of_credits, OutOfCredits
 MODEL = "gpt-6-luna"
 USAGE = {"calls": 0, "input_tokens": 0, "cached_tokens": 0}
 _lock = threading.Lock()
+TRIAL_USAGE: contextvars.ContextVar[dict | None] = contextvars.ContextVar("TRIAL_USAGE", default=None)
 _client: OpenAI | None = None
 
 
@@ -40,10 +42,13 @@ def ask(input_text: str, questions: list[dict]) -> dict:
         if is_out_of_credits(exc):
             raise OutOfCredits(str(exc)) from exc
         raise
+    cached = getattr(resp.usage.input_tokens_details, "cached_tokens", 0) or 0
     with _lock:
-        USAGE["calls"] += 1
-        USAGE["input_tokens"] += resp.usage.input_tokens
-        USAGE["cached_tokens"] += getattr(resp.usage.input_tokens_details, "cached_tokens", 0) or 0
+        for sink in (USAGE, TRIAL_USAGE.get()):
+            if sink is not None:
+                sink["calls"] = sink.get("calls", 0) + 1
+                sink["input_tokens"] = sink.get("input_tokens", 0) + resp.usage.input_tokens
+                sink["cached_tokens"] = sink.get("cached_tokens", 0) + cached
     out = {}
     for q, a in zip(questions, resp.answers):
         kind = getattr(a, "type", None)
