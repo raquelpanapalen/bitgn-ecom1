@@ -72,6 +72,17 @@ def test_staffed_or_shared_in_store_terminals_are_not_reviewed():
     assert {p.ref for p in fraud.review(desk + kiosk + app).flagged} == {"x", "y"}
 
 
+def test_one_personal_device_paying_for_three_accounts_within_the_hour():
+    import dataclasses
+    ps = [dataclasses.replace(pay(r, f"c{i}", 7 * i, "graz", device="phone1"), channel="web")
+          for i, r in enumerate(["a", "b", "c"])]
+    assert {p.ref for p in fraud.review(ps).flagged} == {"a", "b", "c"}
+    two = ps[:2] + [dataclasses.replace(ps[2], customer="c0")]          # a household of two: not flagged
+    assert fraud.review(two).flagged == []
+    apart = [dataclasses.replace(p, created=p.created + timedelta(hours=3 * i)) for i, p in enumerate(ps)]
+    assert fraud.review(apart).flagged == []
+
+
 def test_eur_format():
     assert fraud.eur(2069600) == "EUR 20696.00" and fraud.eur(5) == "EUR 0.05"
 

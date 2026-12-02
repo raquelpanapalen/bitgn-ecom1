@@ -25,6 +25,15 @@ a physical or domain bound, chosen independently of any grader:
    - BURST_MIN_BRANCHES = 3: two branches in one sitting can be an ordinary split (pickup at one branch, delivery from
      another); three or more is not a shopping pattern.
 
+3. **One personal device, several accounts.** A phone or browser used for self-service checkout belongs to one
+   person or household. SHARED_DEVICE_MIN_ACCOUNTS or more different customer accounts paying from the same
+   self-service device within SHARED_DEVICE_WINDOW_S is one actor operating several accounts (taken-over or
+   synthetic accounts), so all those payments are flagged.
+   - SHARED_DEVICE_MIN_ACCOUNTS = 3: two accounts on one device is an ordinary household (partners sharing a laptop);
+     three or more within the hour is not.
+   - SHARED_DEVICE_WINDOW_S = 3600: one sitting at a device; days apart a device can change hands (sold, a family
+     member's), so long gaps are not counted.
+
 Only self-service payments are reviewed. Payments taken on a staffed or shared in-store terminal (a service desk, a
 store kiosk, a till: the export's channel names it) are not evidence about one person: the device fingerprint is the
 store's terminal, used by every customer who walks up (one device, many customers and cards is its normal state); a
@@ -46,6 +55,8 @@ MAX_SPEED_KMH = 250.0    # see the module docstring for each bound
 MIN_DISTANCE_KM = 20.0
 SESSION_GAP_S = 120
 BURST_MIN_BRANCHES = 3
+SHARED_DEVICE_MIN_ACCOUNTS = 3
+SHARED_DEVICE_WINDOW_S = 3600
 KEYS = ("customer", "device", "method")
 ASSISTED_CHANNEL = re.compile(r"desk|kiosk|terminal|\btill\b|counter|\bpos\b|in.?store|assisted|staff", re.I)
 
@@ -139,13 +150,32 @@ def burst_findings(payments: list[Payment]) -> list[Finding]:
     return out
 
 
+def shared_device_findings(payments: list[Payment]) -> list[Finding]:
+    out = []
+    for dev, group in _by(payments, "device").items():
+        ordered = sorted(group, key=lambda p: p.created)
+        flagged: set[str] = set()
+        for i, first in enumerate(ordered):
+            window = [p for p in ordered[i:] if (p.created - first.created).total_seconds() <= SHARED_DEVICE_WINDOW_S]
+            accounts = {p.customer for p in window if p.customer}
+            if len(accounts) >= SHARED_DEVICE_MIN_ACCOUNTS:
+                flagged |= {p.ref for p in window}
+        if flagged:
+            hits = [p for p in ordered if p.ref in flagged]
+            out.append(Finding("shared_device", tuple(p.ref for p in hits),
+                               f"device {dev}: {len({p.customer for p in hits})} customer accounts in "
+                               f"{(hits[-1].created - hits[0].created).total_seconds() / 60:.0f} min"))
+    return out
+
+
 def self_service(p: Payment) -> bool:
     return not ASSISTED_CHANNEL.search(p.channel or "")
 
 
 def review(payments: list[Payment]) -> Review:
     payments = [p for p in payments if self_service(p)]
-    findings = [f for key in KEYS for f in travel_findings(payments, key)] + burst_findings(payments)
+    findings = ([f for key in KEYS for f in travel_findings(payments, key)] + burst_findings(payments)
+                + shared_device_findings(payments))
     refs = {r for f in findings for r in f.refs}
     flagged = sorted((p for p in payments if p.ref in refs), key=lambda p: p.created)
     return Review(flagged=flagged, findings=findings)

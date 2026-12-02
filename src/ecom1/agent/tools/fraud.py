@@ -55,8 +55,8 @@ def render(rv: fraud.Review, source: str) -> str:
              f"({rv.total_cents} cents).",
              "Cite EXACTLY these refs (no others), and report the total in the format the request asks for:"]
     lines += [f"  {p.ref}  {p.amount_cents} cents  {p.created.isoformat()}" for p in rv.flagged]
-    lines.append("Why (impossible travel between checkouts of one customer/device/card, or one checkout session "
-                 "paying 3+ branches; staffed/shared in-store terminals such as service desks and kiosks are not "
+    lines.append("Why (impossible travel between checkouts of one customer/device/card, one checkout session "
+                 "paying 3+ branches, or one personal device paying for 3+ accounts within the hour; staffed/shared in-store terminals such as service desks and kiosks are not "
                  "evidence about one person and are not reviewed):")
     lines += [f"  {f.detail}: {', '.join(r.rsplit('/', 1)[-1] for r in f.refs)}" for f in rv.findings[:40]]
     return "\n".join(lines)
