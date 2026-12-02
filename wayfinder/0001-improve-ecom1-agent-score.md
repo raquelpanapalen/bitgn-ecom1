@@ -63,6 +63,9 @@ workspaces. The experiments that test the spec are run inside this map.
 - [Where are points lost?](0006-where-points-are-lost.md): 34.5 points lost per DEV run, about 21 of them code-catchable;
   biggest is premature give-up (7/run, `ERR_INTERNAL` never scores), then answer shape (~10/run: requested pattern,
   `<YES>`, non-file refs, `security.md` on denials); repeat losses need judgement (staff authority, fraud review).
+- [Probe the action tools and runtime limits](0009-probe-action-tools-and-runtime-limits.md): action tools enforce no
+  policy (only `recover-3ds` refuses `3ds-status1`); SQL is stale after actions and cut at 100 rows; `search` limit 0 is
+  unlimited; `find` is exact-name; `record_path` always passes `stat` ([asset](assets/runtime-probe.md)).
 - [When is a change a real improvement on ECOM?](0008-real-improvement-test.md) (delegated): 2 DEV runs per candidate,
   keep at ≥ +5 pp over the best mean (3rd run decides in between); PROD totals from a 75% DEV mean on; general rules only.
 
@@ -78,8 +81,9 @@ workspaces. The experiments that test the spec are run inside this map.
   what counts as a false positive, how to total recovered amounts). Needs a general procedure, probably from the
   payments docs; may graduate after "Which pac1 mechanisms port to ECOM?" sets the strategy.
 - **Side-effect control:** whether pac1-style staging has any ECOM counterpart when side effects are irreversible
-  tool calls (a policy gate in code before each action?). What the tools do is now the ticket "Probe the action
-  tools and runtime limits"; the design question waits for it.
+  tool calls (a policy gate in code before each action?). The probe showed the tools enforce nothing, so every policy
+  check is the agent's; the baseline never ran an action wrongly (no wrong action in 165 trials), so this is a
+  safeguard question for when the loop gets more aggressive.
 - **Large-catalogue work:** SQL vs files at 10 to 10,000 products, inventory "only in SQL projections",
   city store coverage including zero stock. Public reports say SQL is mostly empty or "down" on PROD and the PROD
   file layout differs from DEV, which makes the file fallback a likely requirement.
