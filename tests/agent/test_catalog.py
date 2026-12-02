@@ -31,3 +31,10 @@ def test_several_products_and_no_template():
     text = f"How many of these: {LINE} volume 300 ml,{LINE.replace('the Sealant', 'the Sealant', 1)} volume 280 ml?"
     assert [len(m.full) for m in catalog.resolve(lambda q: ROWS, text)] == [1, 1]
     assert catalog.resolve(lambda q: ROWS, "Do you carry metabo cordless 125 grinder?") == []
+
+
+def test_ampere_and_unlisted_unit_suffixes_match():
+    from ecom1.agent.catalog import satisfies
+    v = {"properties": {"current_a": 10, "voltage_v": 12, "flow_lpm": 12, "pack_count": 5}}
+    assert satisfies(v, "current 10 a") and satisfies(v, "voltage 12 v") and satisfies(v, "flow 12 lpm")
+    assert satisfies(v, "pack count 5") and not satisfies(v, "current 12 a")

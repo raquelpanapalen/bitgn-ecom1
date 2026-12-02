@@ -11,10 +11,11 @@ import re
 from dataclasses import dataclass, field
 
 UNITS = {"mm": "mm", "cm": "cm", "m": "m", "ml": "ml", "l": "l", "g": "g", "kg": "kg", "w": "w", "v": "v", "ah": "ah",
-         "pcs": "pcs", "nm": "nm", "mah": "mah", "bar": "bar", "rpm": "rpm", "in": "in", "lm": "lm"}
+         "pcs": "pcs", "nm": "nm", "mah": "mah", "bar": "bar", "rpm": "rpm", "in": "in", "lm": "lm",
+         "a": "a", "hz": "hz", "kw": "kw", "db": "db", "psi": "psi", "kn": "kn", "lb": "lb", "oz": "oz"}
 
 TEMPLATE = re.compile(
-    r"the\s+(?P<kind>.+?)\s+from\s+(?P<brand>.+?)\s+in\s+the\s+(?P<line>.+?)\s+line"
+    r"(?:\bthe\s+|^\s*(?=[\w &/-]{1,60}?\s+from\s))(?P<kind>.+?)\s+from\s+(?P<brand>.+?)\s+in\s+the\s+(?P<line>.+?)\s+line"
     r"(?:\s+that\s+(?P<props>[^\t\n]*?))?"
     r"(?=,\s*the\s+.+?\s+from\s|\?|;|\)|\t|\n|\.\s|\.$|\s+in\s+(?:the\s+|our\s+)?catalog|\s+are\s+available|"
     r"\s+(?:is|are)\s+(?:in\s+stock|stocked|carried)|$)",
@@ -80,7 +81,19 @@ def satisfies(variant: dict, clause: str) -> bool:
             props = json.loads(props)
         except ValueError:
             props = {}
-    return any(_same(phrase(k, v), clause) for k, v in props.items())
+    return any(_same(p, clause) for k, v in props.items() for p in phrases(k, v))
+
+
+def phrases(key: str, value) -> list[str]:
+    """phrase(), plus the unit reading for a numeric property whose key ends in a short suffix the unit table lacks
+    ('flow_lpm', 12 -> 'flow 12 lpm')."""
+    out = [phrase(key, value)]
+    parts = key.split("_")
+    if (len(parts) > 1 and parts[-1] not in UNITS and re.fullmatch(r"[a-z]{1,4}", parts[-1])
+            and isinstance(value, (int, float)) and not isinstance(value, bool)):
+        v = int(value) if isinstance(value, float) and value.is_integer() else value
+        out.append(norm(f"{' '.join(parts[:-1])} {v} {parts[-1]}"))
+    return out
 
 
 def _same(prop: str, clause: str) -> bool:
