@@ -204,3 +204,15 @@ def test_out_of_credits_stops_the_trial():
     agent = build_agent("gpt-6-luna")
     with agent.override(model=FunctionModel(broke)), pytest.raises(OutOfCredits):
         agent.run_sync("task", deps=TrialDeps(vm=FakeVM({}), task_text="t"))
+
+
+def test_decisions_cost_added_to_trial():
+    from types import SimpleNamespace
+    from ecom1.agent.v2.trial import add_decisions_cost
+    events = []
+    rec = SimpleNamespace(stats={"cost_usd": 0.0, "prompt_tokens": 0, "cached_tokens": 0},
+                          event=lambda kind, **kw: events.append(kind))
+    add_decisions_cost(rec, {"calls": 2, "input_tokens": 600, "cached_tokens": 0}, "gpt-6-luna")
+    assert rec.stats["cost_usd"] > 0 and rec.stats["decisions_calls"] == 2 and events == ["decisions_usage"]
+    add_decisions_cost(rec, {"calls": 0}, "gpt-6-luna")
+    assert events == ["decisions_usage"]

@@ -18,7 +18,28 @@ from ecom1.agent.v2.deps import TrialDeps, parse_identity
 from ecom1.agent.v2.prompt import system_prompt
 from ecom1.agent.v2.settings import DEFAULT_EFFORT, EFFORTS, MAX_STEPS
 from ecom1.agent.v2.tools.read import exec_text, render_tree
+from ecom1.pricing import cost_usd
 from ecom1.recorder import TrialRecorder
+
+
+def _decide_module():
+    try:
+        from ecom1.agent.v2 import decide
+        return decide
+    except ImportError:
+        return None
+
+
+def add_decisions_cost(rec: TrialRecorder, usage: dict, model: str) -> None:
+    """Decisions API calls made during the trial (input tokens only) go into the trial's cost."""
+    if not usage.get("calls"):
+        return
+    cost = cost_usd(model, usage.get("input_tokens", 0), usage.get("cached_tokens", 0), 0) or 0.0
+    rec.stats["cost_usd"] += cost
+    rec.stats["prompt_tokens"] += usage.get("input_tokens", 0)
+    rec.stats["cached_tokens"] += usage.get("cached_tokens", 0)
+    rec.stats["decisions_calls"] = usage["calls"]
+    rec.event("decisions_usage", model=model, cost_usd=cost, **usage)
 
 
 def bootstrap(vm) -> tuple[str, str, str]:
@@ -90,7 +111,16 @@ def run_agent(model: str, harness_url: str, task_text: str, rec: TrialRecorder, 
     level = EFFORTS.index(effort or DEFAULT_EFFORT)
     deps = TrialDeps(vm=vm, task_text=task_text, identity=identity, roles=roles, today=date_out,
                      read={"/AGENTS.MD"}, base_effort=level, effort=level)
-    ans, end_reason = solve(model, hint, f"{context}\n\nTASK:\n{task_text}", deps, rec, verbose)
+    decide = _decide_module()
+    sink_var = getattr(decide, "TRIAL_USAGE", None)  # per-trial decisions usage (contextvar, set by decide.ask)
+    usage = {"calls": 0, "input_tokens": 0, "cached_tokens": 0}
+    token = sink_var.set(usage) if sink_var is not None else None
+    try:
+        ans, end_reason = solve(model, hint, f"{context}\n\nTASK:\n{task_text}", deps, rec, verbose)
+    finally:
+        if token is not None:
+            sink_var.reset(token)
+    add_decisions_cost(rec, usage, getattr(decide, "MODEL", model))
 
     request = to_request(ans, deps)
     rec.stats["outcome"] = ans.outcome
