@@ -75,6 +75,8 @@ def read(ctx: RunContext[TrialDeps], path: str, start_line: int = 0, end_line: i
         ctx.deps.docs_read.append(p)
     if p.startswith(RECORD_ROOTS):
         ctx.deps.lookups += 1
+    if p.startswith("/uploads/"):
+        ctx.deps.upload_texts.append(res.content)
     _see(ctx.deps, res.content)
     body = res.content
     if getattr(res, "truncated", False):
@@ -161,6 +163,7 @@ def find_products(ctx: RunContext[TrialDeps], text: str) -> str:
     matches = catalog.resolve(lambda q: sql_rows(ctx.deps.vm, q), text)
     ctx.deps.lookups += 1
     out = catalog.render(matches)
+    ctx.deps.skus_checked.update(re.findall(r"^\s*MATCH (\S+)", out, re.M))
     _see(ctx.deps, out)
     return out
 
@@ -182,6 +185,7 @@ def availability(ctx: RunContext[TrialDeps], store: str, skus: list[str]) -> str
     found = _store_record(deps, store)
     path = found[0] if found else store
     deps.lookups += 1
+    deps.skus_checked.update(skus)
     if "/bin/availability" in deps.bins() and found:
         res = deps.vm.exec(ExecRequest(path="/bin/availability", args=[path, *skus]))
         deps.seen.add(path)

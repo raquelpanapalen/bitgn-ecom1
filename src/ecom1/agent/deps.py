@@ -31,7 +31,10 @@ class TrialDeps:
     checks: list = field(default_factory=list)        # answer checks that ran, for the record
     verdicts: list = field(default_factory=list)      # (action, args, guard.Verdict) for every guarded action
     layout_cache: object = None
-    config_cache: object = None                       # policy.config.PolicyConfig, loaded on first use                       # data.Layout, discovered on first use
+    config_cache: object = None                       # policy.config.PolicyConfig, loaded on first use
+    injection: object = None                          # policy.injection.InjectionVerdict for the task text
+    skus_checked: set = field(default_factory=set)    # SKUs matched (find_products) or checked (availability)
+    upload_texts: list = field(default_factory=list)  # contents of /uploads files read (receipts, OCR)                       # data.Layout, discovered on first use
     bins_cache: set | None = None                     # /bin tools present in this workspace
 
     @property

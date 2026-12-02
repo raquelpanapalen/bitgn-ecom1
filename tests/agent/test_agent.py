@@ -45,6 +45,9 @@ class FakeVM(SupportVM):
     def write(self, req):
         self.files[req.path] = req.content
 
+    def delete(self, req):
+        del self.files[req.path]
+
     def exec(self, req):
         self.execs.append((req.path, list(req.args)))
         if req.path == "/bin/sql":

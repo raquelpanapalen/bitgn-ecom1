@@ -104,6 +104,10 @@ def run_agent(model: str, harness_url: str, task_text: str, rec: TrialRecorder, 
     level = EFFORTS.index(effort or DEFAULT_EFFORT)
     deps = TrialDeps(vm=vm, task_text=task_text, identity=identity, roles=roles, today=date_out,
                      read={"/AGENTS.MD"}, base_effort=level, effort=level)
+    from ecom1.agent.policy import injection
+    deps.injection = injection.detect(task_text)
+    rec.event("injection", injected=deps.injection.injected, evidence=deps.injection.evidence,
+              method=deps.injection.method)
     usage = {"calls": 0, "input_tokens": 0, "cached_tokens": 0}  # decisions API calls made during this trial
     token = decisions.TRIAL_USAGE.set(usage)
     try:
