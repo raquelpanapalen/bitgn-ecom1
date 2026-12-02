@@ -14,7 +14,7 @@ from ecom1.agent.deps import TrialDeps  # noqa: E402
 from ecom1.agent.hooks import guard_hooks  # noqa: E402
 from ecom1.agent.prompt import system_prompt  # noqa: E402
 from ecom1.agent.settings import MAX_OUTPUT_TOKENS, REQUEST_TIMEOUT_S  # noqa: E402
-from ecom1.agent.tools import act_tools, dispatch_tools, fraud_tools, read_tools  # noqa: E402
+from ecom1.agent.tools import act_tools, crosslist_tools, dispatch_tools, fraud_tools, read_tools  # noqa: E402
 
 
 def openai_model(name: str) -> OpenAIResponsesModel:
@@ -30,7 +30,7 @@ def build_agent(model: str, hint: str = "") -> Agent[TrialDeps, Answer]:
         instructions=system_prompt(hint),
         model_settings={"max_tokens": MAX_OUTPUT_TOKENS},
         retries={"tools": 3, "output": 4},
-        toolsets=[read_tools, act_tools, fraud_tools, dispatch_tools],
+        toolsets=[read_tools, act_tools, fraud_tools, dispatch_tools, crosslist_tools],
         capabilities=[guard_hooks()],
     )
     add_answer_checks(agent)
