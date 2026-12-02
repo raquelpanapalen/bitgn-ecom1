@@ -401,3 +401,16 @@ def test_add_item_cites_basket_and_added_product_only_and_drops_unlinked_refs():
     assert "/proc/catalog/Brand/PT-A.json" not in req.refs          # already in the basket, not what was added
     assert "/proc/catalog/Brand/PT-C.json" not in req.refs          # checked elsewhere, not linked
     assert "/proc/locations/Linz/store-linz-x.json" not in req.refs  # another store
+
+
+def test_doc_whose_workaround_was_used_is_cited():
+    from ecom1.agent.answer.checks import followed_doc_refs
+    from ecom1.agent.deps import TrialDeps
+    d = TrialDeps.__new__(TrialDeps)
+    d.doc_texts = {"/docs/updates/sql-scratch.md": "Until cleared, run:\n\n    /bin/sql --tmpdir /tmp/mount '<query>'\n",
+                   "/docs/checkout.md": "Use /bin/checkout with the basket id.",
+                   "/docs/unused.md": "If the cache breaks, run /bin/sql --cache-dir /var/cache/alt."}
+    d.bin_calls = ["/bin/date", "/bin/sql --tmpdir /tmp/mount 'select 1'"]
+    assert followed_doc_refs(d) == ["/docs/updates/sql-scratch.md"]
+    d.bin_calls = ["/bin/sql 'select 1'"]
+    assert followed_doc_refs(d) == []

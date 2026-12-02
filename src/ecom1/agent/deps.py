@@ -21,6 +21,8 @@ class TrialDeps:
     seen: set[str] = field(default_factory=set)       # paths shown in tool output (listed, found, record_path)
     read: set[str] = field(default_factory=set)       # files read successfully
     docs_read: list[str] = field(default_factory=list)
+    doc_texts: dict = field(default_factory=dict)      # /docs path -> text read (to see which workaround was used)
+    bin_calls: list = field(default_factory=list)      # every successful /bin command line, lookups included
     lookups: int = 0                                  # record reads/searches and successful SQL queries
     tool_errors: int = 0                              # runtime failures (ConnectError, failing action tools)
     actions: list[str] = field(default_factory=list)  # action tool calls that succeeded

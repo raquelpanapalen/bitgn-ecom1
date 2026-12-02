@@ -22,6 +22,8 @@ def run_bin(deps: TrialDeps, path: str, args: list[str], stdin: str = "", action
     text = exec_text(res)
     _see(deps, text)
     command = f"{path} {' '.join(shlex.quote(a) for a in args)}".strip()
+    if not res.exit_code:
+        deps.bin_calls.append(command)
     if action and "--help" not in args:
         if res.exit_code:
             deps.tool_errors += 1

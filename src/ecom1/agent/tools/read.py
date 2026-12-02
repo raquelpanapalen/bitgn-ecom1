@@ -77,6 +77,8 @@ def read(ctx: RunContext[TrialDeps], path: str, start_line: int = 0, end_line: i
     ctx.deps.seen.add(p)
     if p.startswith("/docs/") and p not in ctx.deps.docs_read:
         ctx.deps.docs_read.append(p)
+    if p.startswith("/docs/"):
+        ctx.deps.doc_texts[p] = ctx.deps.doc_texts.get(p, "") + "\n" + res.content
     if p.startswith(RECORD_ROOTS):
         ctx.deps.lookups += 1
     if p.startswith("/uploads/"):
@@ -144,6 +146,7 @@ def sql(ctx: RunContext[TrialDeps], query: str) -> str:
     text = exec_text(res)
     if not res.exit_code:
         ctx.deps.lookups += 1
+        ctx.deps.bin_calls.append("/bin/sql")
         _see(ctx.deps, text)
     return annotate_sql(f"/bin/sql <<'SQL'\n{query.strip()}\nSQL\n{text}")
 

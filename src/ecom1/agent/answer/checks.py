@@ -471,6 +471,27 @@ def mentioned_product_refs(deps: TrialDeps) -> list[str]:
     return refs
 
 
+DOC_PATH_TOKEN = re.compile(r"(?<![\w.])(/[\w.-]+(?:/[\w.-]+)+)")
+DOC_FLAG_TOKEN = re.compile(r"(?<![\w-])(--[a-z][\w-]*)[ =]+['\"]?(/[\w./-]+)")
+
+
+def followed_doc_refs(deps: TrialDeps) -> list[str]:
+    """Docs whose instructions the agent carried out: a doc that names a command-line workaround (a flag with its
+    value, or a path outside /bin, /docs and /proc) which a later successful /bin call used. Following a document is
+    resting the answer on it, so it is cited even if the model forgot it."""
+    calls = " ".join(deps.bin_calls)
+    if not calls:
+        return []
+    out = []
+    for path, text in deps.doc_texts.items():
+        flags = [f"{f} {v}" for f, v in DOC_FLAG_TOKEN.findall(text)]
+        paths = [t for t in DOC_PATH_TOKEN.findall(text) if not t.startswith(("/bin/", "/docs/", "/proc/"))]
+        if any(f in calls for f in flags) or any(re.search(rf"(?<![\w/]){re.escape(t)}(?![\w/])", calls)
+                                                for t in paths):
+            out.append(path)
+    return out
+
+
 def to_request(ans: Answer, deps: TrialDeps) -> AnswerRequest:
     """Message in the requested shape; refs: only existing files, security.md on denials, and on a customer's or
     guest's denial none of the records they may not see. Nothing else is added (extra records score invalid)."""
@@ -507,7 +528,8 @@ def to_request(ans: Answer, deps: TrialDeps) -> AnswerRequest:
             if missing and not v.allowed:
                 message = f"{message} ({', '.join(dict.fromkeys(missing))})"
     added = list(dict.fromkeys(r for r in named_record_refs(deps) + actor_refs(deps, ans.outcome)
-                               + basket_action_refs(deps) + named_people_and_place_refs(deps) if r not in refs))
+                               + basket_action_refs(deps) + named_people_and_place_refs(deps)
+                               + followed_doc_refs(deps) if r not in refs))
     if added:
         deps.checks.append({"cited_named_records": added})
         refs += added
