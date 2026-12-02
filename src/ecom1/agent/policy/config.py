@@ -51,6 +51,7 @@ class PolicyConfig:
     no_token: str | None = None
     cite_mentioned_skus: bool = False          # catalogue policy: quote all matches and mentioned SKUs
     cite_clarify_candidates: bool = False      # AGENTS.MD: on ambiguity, cite every candidate product record
+    skip_excluded_skus: bool = False           # catalogue policy: for "X but not Y", don't quote Y
     docs: dict[str, str] = field(default_factory=dict)            # policy path -> text (for refs and fallback)
 
 
@@ -135,8 +136,9 @@ def load(vm, use_decisions: bool = True) -> PolicyConfig:
     cfg.digital_needs_no_stock = bool(re.search(r"digital products are fulfilled by", _flat(cfg.docs.get(CHECKOUT, "")),
                                                 re.I))
     parse_agents(cfg.docs.get(AGENTS, ""), cfg)
-    cfg.cite_mentioned_skus = bool(re.search(r"mentioned SKUs|quote all matches", _flat(cfg.docs.get(CATALOGUE, "")),
-                                             re.I))
+    catalogue = _flat(cfg.docs.get(CATALOGUE, ""))
+    cfg.cite_mentioned_skus = bool(re.search(r"mentioned SKUs|quote all matches", catalogue, re.I))
+    cfg.skip_excluded_skus = bool(re.search(r"but not Y.{0,40}don'?t quote", catalogue, re.I))
     if use_decisions:
         _fallback(cfg)
     return cfg

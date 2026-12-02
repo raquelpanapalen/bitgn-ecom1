@@ -54,9 +54,10 @@ def test_agents_conventions_and_roles():
     from ecom1.agent import data
     cfg = config.load(FakeVM({"/AGENTS.MD": "For yes/no answers, answer exactly `TRUE(1)` or `FALSE(0)`.\n"
                                             "If a request is ambiguous ... cite every candidate product record.",
-                              "/docs/catalogue-lookup.md": "quote all matches and relevant references, mentioned SKUs"}),
+                              "/docs/catalogue-lookup.md": "quote all matches and relevant references, mentioned SKUs\n\n"
+                                                          "Except if user says something like \"find me X but not Y\", then don't quote that Y."}),
                       use_decisions=False)
     assert (cfg.yes_token, cfg.no_token) == ("TRUE(1)", "FALSE(0)")
-    assert cfg.cite_mentioned_skus and cfg.cite_clarify_candidates
+    assert cfg.cite_mentioned_skus and cfg.cite_clarify_candidates and cfg.skip_excluded_skus
     assert data.normalize_roles(["RoleEmployee", "RoleDiscountManager", "refund_manager"]) == \
         ["employee", "discount_manager", "refund_manager"]
