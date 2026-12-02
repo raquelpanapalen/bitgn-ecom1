@@ -18,6 +18,7 @@ from connectrpc.errors import ConnectError
 KINDS = ("product", "basket", "payment", "return", "employee", "store", "customer")
 ROOT = "/proc"
 READ_WORKERS = 16
+SUBFOLDER_SAMPLES = 3   # subfolders sampled to decide that a grouping folder holds one kind
 
 # Field aliases across layouts: canonical name -> names seen in records.
 ALIASES = {
@@ -107,23 +108,36 @@ def _first_json(vm, path: str, depth: int = 3) -> str | None:
 
 
 def discover(vm, root: str = ROOT) -> Layout:
-    """Sample one record per folder under `root` and map kinds to folders. Folders that hold no records of their own
-    (e.g. `/proc/checkout` containing `payments/`) are searched one level deeper."""
+    """Map record kinds to folders by sampling records under `root`.
+
+    A folder gets a kind when its own files, or samples from up to `SUBFOLDER_SAMPLES` of its subfolders, all agree
+    (grouping folders like `/proc/carts/<customer>/`). If the subfolders disagree (a container such as `/proc/checkout`
+    holding different kinds), each subfolder is visited on its own."""
     layout = Layout()
 
+    def kind_at(path: str, depth: int) -> str | None:
+        sample = _first_json(vm, path, depth=depth)
+        return classify(read_json(vm, sample)) if sample else None
+
     def visit(path: str, depth: int) -> None:
-        sample = _first_json(vm, path, depth=4)
-        kind = classify(read_json(vm, sample)) if sample else None
-        if kind:
-            layout.roots.setdefault(kind, []).append(path)
+        entries = _list(vm, path)
+        files = [e for e in entries if e.kind != NodeKind.NODE_KIND_DIR and e.name.endswith(".json")]
+        subs = [f"{path.rstrip('/')}/{e.name}" for e in entries if e.kind == NodeKind.NODE_KIND_DIR]
+        if files:
+            kind = classify(read_json(vm, f"{path.rstrip('/')}/{files[0].name}"))
+            if kind:
+                layout.roots.setdefault(kind, []).append(path)
+            return
+        kinds = {kind_at(s, 4) for s in subs[:SUBFOLDER_SAMPLES]} - {None}
+        if len(kinds) == 1:
+            layout.roots.setdefault(kinds.pop(), []).append(path)
         elif depth > 0:
-            for e in _list(vm, path):
-                if e.kind == NodeKind.NODE_KIND_DIR:
-                    visit(f"{path.rstrip('/')}/{e.name}", depth - 1)
+            for s in subs:
+                visit(s, depth - 1)
 
     for e in _list(vm, root):
         if e.kind == NodeKind.NODE_KIND_DIR:
-            visit(f"{root.rstrip('/')}/{e.name}", 1)
+            visit(f"{root.rstrip('/')}/{e.name}", 2)
     return layout
 
 

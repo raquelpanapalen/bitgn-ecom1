@@ -16,6 +16,7 @@ PROD_STYLE = {
     "/proc/locations/Graz/store-a.json": json.dumps(STORE),
     "/proc/staff/store-a/emp-0060.json": json.dumps(EMP),
     "/proc/checkout/payments/store-a/pay-0009.json": json.dumps({**PAY, "id": "pay-0009"}),
+    "/proc/checkout/notes/n1.json": json.dumps({"id": "n1", "email": "x@y"}),
 }
 DEV_STYLE = {
     "/proc/baskets/basket_001.json": json.dumps({**BASKET, "id": "basket_001", "customer_id": "cust_001"}),
@@ -28,7 +29,8 @@ DEV_STYLE = {
 def test_discover_prod_style():
     lay = data.discover(FakeVM(PROD_STYLE))
     assert lay.of("basket") == ["/proc/carts"] and lay.of("store") == ["/proc/locations"]
-    assert set(lay.of("payment")) == {"/proc/payment-ledger", "/proc/checkout/payments"}
+    assert set(lay.of("payment")) == {"/proc/payment-ledger", "/proc/checkout/payments"}  # mixed container split
+    assert lay.of("customer") == ["/proc/checkout/notes"]
     assert lay.kind_of_path("/proc/staff/store-a/emp-0060.json") == "employee"
 
 
