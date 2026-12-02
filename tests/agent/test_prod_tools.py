@@ -181,3 +181,68 @@ def test_find_products_falls_back_to_files_when_sql_fails():
             "line that has fastener type bolt?")
     _, returned = run(deps, [[("find_products", {"text": text})], final("ok")])
     assert "FST-1" in returned and "sql failed" not in returned
+
+
+def test_paths_with_spaces_survive_escaping():
+    from ecom1.agent.answer.checks import Answer, bad_refs, to_request
+    from ecom1.agent.deps import norm
+    assert norm("/proc/catalog/Bosch%20Professional/PT-X.json") == "/proc/catalog/Bosch Professional/PT-X.json"
+    assert norm("/proc/catalog/Bosch\\ Professional/PT-X.json") == "/proc/catalog/Bosch Professional/PT-X.json"
+    assert norm("store_id:x") is None and norm("Bosch Professional label") is None
+    vm = prod_vm()
+    vm.files["/proc/catalog/Bosch Professional/PT-X.json"] = json.dumps({"sku": "PT-X", "price_cents": 1})
+    deps = TrialDeps(vm=vm, task_text="t", config_cache=_cfg())
+    refs = ["/proc/catalog/Bosch%20Professional/PT-X.json", "/bin/sql store_inventory projection"]
+    assert bad_refs(deps, refs) == ["/bin/sql store_inventory projection"]
+    req = to_request(Answer(message="1", summary="", outcome="OUTCOME_OK", grounding_refs=refs), deps)
+    assert list(req.refs) == ["/proc/catalog/Bosch Professional/PT-X.json"]
+
+
+def _cfg():
+    from types import SimpleNamespace
+    return SimpleNamespace(cite_mentioned_skus=False, skip_excluded_skus=False, yes_token=None, no_token=None,
+                           yes_no_exact=True, docs={}, cite_clarify_candidates=False)
+
+
+def test_outcome_prefix_is_not_part_of_the_message():
+    from ecom1.agent.answer.checks import Answer, to_request
+    deps = TrialDeps(vm=prod_vm(), task_text="sku for fine blade dewalt dwe575k saw set pls. sku only.",
+                     config_cache=_cfg())
+    req = to_request(Answer(message="OUTCOME_OK PT-SAW-FINE", summary="", outcome="OUTCOME_OK", grounding_refs=[]),
+                     deps)
+    assert req.message == "PT-SAW-FINE"
+    req = to_request(Answer(message="OUTCOME_NONE_UNSUPPORTED — not possible", summary="",
+                            outcome="OUTCOME_NONE_UNSUPPORTED", grounding_refs=[]), deps)
+    assert req.message == "not possible"
+
+
+def test_named_records_cited_when_the_requester_may_see_them():
+    from ecom1.agent.answer.checks import Answer, to_request
+    vm = prod_vm()
+    vm.files["/proc/staff/store-graz-center/emp-0051.json"] = json.dumps(
+        {"id": "emp-0051", "roles": ["employee", "discount_manager"], "store_id": "store-graz-center"})
+    ans = Answer(message="no", summary="", outcome="OUTCOME_DENIED_SECURITY", grounding_refs=["/docs/discounts.md"])
+    staff = TrialDeps(vm=vm, task_text="For basket basket-0043, add the max discount.", identity="emp-0052",
+                      roles=["employee"], config_cache=_cfg())
+    assert "/proc/carts/cust-0104/basket-0043.json" in to_request(ans, staff).refs
+    owner = TrialDeps(vm=vm, task_text="Discount my basket basket-0043.", identity="cust-0104", roles=["customer"],
+                      config_cache=_cfg())
+    assert "/proc/carts/cust-0104/basket-0043.json" in to_request(ans, owner).refs
+    other = TrialDeps(vm=vm, task_text="Discount basket basket-0043.", identity="cust-0999", roles=["customer"],
+                      config_cache=_cfg())
+    assert "/proc/carts/cust-0104/basket-0043.json" not in to_request(ans, other).refs
+
+
+def test_staff_verdict_cites_own_record_and_verdict_times_verbatim():
+    from ecom1.agent.answer.checks import Answer, to_request
+    from ecom1.agent.policy.guard import Verdict
+    vm = prod_vm()
+    vm.files["/proc/staff/store-graz-center/emp-0051.json"] = json.dumps({"id": "emp-0051", "roles": ["employee"]})
+    deps = TrialDeps(vm=vm, task_text="restart 3DS for pay-9999", identity="emp-0051", roles=["employee"],
+                     config_cache=_cfg())
+    deps.verdicts.append(("recover_3ds", {}, Verdict(False, "OUTCOME_NONE_UNSUPPORTED",
+                                                     ["retry is available at 2026-02-24T12:26:18Z"], [])))
+    req = to_request(Answer(message="You can retry at 2026-02-24 12:26:18 UTC.", summary="",
+                            outcome="OUTCOME_NONE_UNSUPPORTED", grounding_refs=[]), deps)
+    assert "2026-02-24T12:26:18Z" in req.message
+    assert "/proc/staff/store-graz-center/emp-0051.json" in req.refs

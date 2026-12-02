@@ -2,6 +2,7 @@
 
 import re
 import time
+from urllib.parse import unquote
 from dataclasses import dataclass, field
 
 from bitgn.vm.ecom.ecom_connect import EcomRuntimeClientSync
@@ -82,12 +83,18 @@ class TrialDeps:
 
 
 def norm(path: str) -> str | None:
-    """`/`-rooted path, or None for strings that are not paths (labels, tool names with arguments)."""
-    r = path.strip().strip("`'\"")
+    """`/`-rooted path, or None for strings that are not paths (labels like `store_id:x`). Escaped spaces
+    (`%20`, `\\ `) are decoded: real paths contain spaces (PROD: `/proc/catalog/Bosch Professional/...`); whether a
+    path exists is checked later (answer.checks.bad_refs)."""
+    r = unquote(path.strip().strip("`'\"")).replace("\\ ", " ")
     base = r.split("#")[0]
-    if not r or " " in base or (":" in base and not base.startswith("/")):
+    if not r:
         return None
-    return r if r.startswith("/") else "/" + r
+    if not base.startswith("/"):
+        if " " in base or ":" in base:
+            return None
+        r = "/" + r
+    return r
 
 
 def parse_identity(id_output: str) -> tuple[str, list[str]]:

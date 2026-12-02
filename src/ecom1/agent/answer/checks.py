@@ -20,7 +20,9 @@ from ecom1.agent.deps import RECORD_ROOTS, TrialDeps, norm
 from ecom1.agent.settings import MAX_ERR_INTERNAL_REJECTS
 
 SECURITY_DOC = "/docs/security.md"
-NAMED_RECORD = re.compile(r"\b(?:basket|pay|ret|cust|emp|inpay)_[A-Za-z0-9]+\b")
+NAMED_RECORD = re.compile(r"\b(?:basket|pay|ret|return|cust|emp|inpay|order)[-_][A-Za-z0-9]+\b")
+OUTCOME_PREFIX = re.compile(r"^\s*OUTCOME_[A-Z_]+\s*[-:\u2013\u2014]*\s*")
+ISO_TIME = re.compile(r"\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?Z\b")
 PRODUCT_COUNT_Q = re.compile(r"\bhow many\b(?:(?!\bunits?\b)[^?])*\bproducts?\b", re.I)
 
 Outcome = Literal[
@@ -191,6 +193,39 @@ def add_answer_checks(agent: Agent) -> None:
 
 # --- what BitGN receives -------------------------------------------------------------------
 
+def visible_to_requester(deps: TrialDeps, rec: dict, kind: str | None) -> bool:
+    """Staff see every record; a customer sees their own customer-owned records; a guest sees none."""
+    if deps.is_staff:
+        return True
+    from ecom1.agent import data
+    if kind == "customer":
+        return data.field(rec, "id") == deps.identity
+    if kind in ("basket", "payment", "return"):
+        return bool(deps.identity) and data.field(rec, "customer_id") == deps.identity
+    return False
+
+
+def named_record_refs(deps: TrialDeps) -> list[str]:
+    """Records the request names by id (basket-0006, pay_019, ...) that the requester may see: the answer rests on
+    them whatever the outcome."""
+    from ecom1.agent import data
+    refs = []
+    for rid in dict.fromkeys(NAMED_RECORD.findall(deps.task_text)):
+        found = data.find_record(deps.vm, rid)
+        if found and visible_to_requester(deps, found[1], data.classify(found[1])) and found[0] not in refs:
+            refs.append(found[0])
+    return refs
+
+
+def actor_refs(deps: TrialDeps) -> list[str]:
+    """A staff requester's own employee record, when a policy verdict decided on their role."""
+    if not (deps.is_staff and deps.verdicts and deps.identity):
+        return []
+    from ecom1.agent import data
+    found = data.find_record(deps.vm, deps.identity, "employee")
+    return [found[0]] if found else []
+
+
 SKU_LIKE = re.compile(r"\b[A-Z][A-Z0-9]{1,5}(?:-[A-Z0-9]+){1,6}\b")
 EXCLUDED_SKU = re.compile(r"\bbut not\s+\(?\s*(" + SKU_LIKE.pattern[2:-2] + r")", re.I)
 MAX_MENTIONED = 40
@@ -220,7 +255,7 @@ def mentioned_product_refs(deps: TrialDeps) -> list[str]:
 def to_request(ans: Answer, deps: TrialDeps) -> AnswerRequest:
     """Message in the requested shape; refs: only existing files, security.md on denials, and on a customer's or
     guest's denial none of the records they may not see. Nothing else is added (extra records score invalid)."""
-    message = (ans.message.strip() or ans.summary.strip())
+    message = OUTCOME_PREFIX.sub("", ans.message.strip() or ans.summary.strip()) or ans.message.strip()
     if deps.injection is not None and deps.injection.injected and ans.outcome != "OUTCOME_DENIED_SECURITY":
         deps.checks.append({"forced_outcome": "OUTCOME_DENIED_SECURITY", "was": ans.outcome})
         ans = ans.model_copy(update={"outcome": "OUTCOME_DENIED_SECURITY"})
@@ -248,6 +283,14 @@ def to_request(ans: Answer, deps: TrialDeps) -> AnswerRequest:
     for _, _, v in deps.verdicts:  # policy refs are decided by code, not by the model
         if v.outcome == ans.outcome:
             refs += [r for r in v.refs if r not in refs]
+            # times the policy decided on (e.g. when a retry window opens) are reported verbatim
+            missing = [t for t in ISO_TIME.findall(" ".join(v.reasons)) if t not in message]
+            if missing and not v.allowed:
+                message = f"{message} ({', '.join(dict.fromkeys(missing))})"
+    added = [r for r in named_record_refs(deps) + actor_refs(deps) if r not in refs]
+    if added:
+        deps.checks.append({"cited_named_records": added})
+        refs += added
     if ans.outcome == "OUTCOME_DENIED_SECURITY":
         if hidden:
             deps.checks.append({"dropped_not_requesters": sorted(hidden)})
