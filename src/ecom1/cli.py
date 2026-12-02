@@ -19,6 +19,8 @@ def main() -> None:
     run.add_argument("--model", help="model id (overrides MODEL_ID)")
     run.add_argument("--effort", choices=["high", "medium", "low", "none"],
                      help="starting reasoning effort (overrides REASONING_EFFORT; default medium)")
+    run.add_argument("--agent", help="agent to run: sample (baseline) or v1 (overrides AGENT; default sample)")
+    run.add_argument("--label", default="", help="experiment label, appended to the run directory name")
     run.add_argument("-j", "--jobs", type=int, default=1, help="trials to run in parallel (default 1, verbose)")
 
     tasks = sub.add_parser("tasks", help="print the benchmark's task list (no run, no model calls)")
@@ -28,14 +30,21 @@ def main() -> None:
     snap.add_argument("--prod", action="store_true", help="snapshot bitgn/ecom1-prod")
     snap.add_argument("-j", "--jobs", type=int, default=8, help="trials in parallel (default 8)")
 
+    cmp = sub.add_parser("compare", help="compare recorded runs (dir or unique substring); PROD shows totals only")
+    cmp.add_argument("runs", nargs="+")
+    cmp.add_argument("--totals", action="store_true", help="totals only, no per-task table")
+
     args = parser.parse_args()
+    if args.command == "compare":
+        from ecom1.compare import compare
+        return compare(args.runs, tasks=not args.totals)
     if args.command == "snapshot":
         from ecom1.snapshot import run_snapshot
         return print(run_snapshot(get_settings(prod=args.prod), jobs=args.jobs))
     if args.command == "tasks":
         return list_tasks(get_settings(prod=args.prod))
-    settings = get_settings(prod=args.prod, model=args.model, effort=args.effort)
-    print(f"benchmark={settings.benchmark_id} model={settings.model_id} effort={settings.effort}")
+    settings = get_settings(prod=args.prod, model=args.model, effort=args.effort, agent=args.agent, label=args.label)
+    print(f"benchmark={settings.benchmark_id} agent={settings.agent} model={settings.model_id} effort={settings.effort}")
 
     try:
         run_benchmark(settings, args.tasks, jobs=args.jobs)

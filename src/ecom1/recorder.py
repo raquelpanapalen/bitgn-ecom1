@@ -130,9 +130,9 @@ class TrialRecorder:
 
 class RunRecorder:
     def __init__(self, run_id: str, benchmark_id: str, model: str, system_prompt: str, task_filter: list[str],
-                 effort: str = "medium"):
+                 effort: str = "medium", agent: str = "sample", label: str = ""):
         stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-        self.dir = RUNS_DIR / f"{stamp}__{run_id}"
+        self.dir = RUNS_DIR / f"{stamp}__{run_id}{f'__{label}' if label else ''}"
         (self.dir / "trials").mkdir(parents=True, exist_ok=True)
         self.trials: dict[str, dict] = {}
         self._lock = threading.Lock()
@@ -141,6 +141,8 @@ class RunRecorder:
             "benchmark_id": benchmark_id,
             "model": model,
             "effort": effort,
+            "agent": agent,
+            "label": label,
             "task_filter": task_filter,
             "prompt_sha256": hashlib.sha256(system_prompt.encode()).hexdigest()[:16],
             "git": _git_commit(),

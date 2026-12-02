@@ -34,7 +34,7 @@ from pydantic import BaseModel, Field
 
 from ecom1 import term
 from ecom1.agent.settings import MAX_OUTPUT_TOKENS, MAX_STEPS, REQUEST_TIMEOUT_S
-from ecom1.prompts import system_prompt
+from ecom1.prompts import system_prompt  # noqa: F401  (re-exported: the agent's prompt)
 from ecom1.recorder import TrialRecorder
 
 

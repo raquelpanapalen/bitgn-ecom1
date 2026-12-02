@@ -33,6 +33,9 @@ workspaces. The experiments that test the spec are run inside this map.
 - **Decision-model option (user, 2026-12-02):** when the harness needs a small, fast decision or classification step
   (e.g. a completion gate, outcome or authority check), the **luna decisions API** can be used instead of a full loop
   call. An option to weigh, not a requirement.
+- **Autonomous experiment loop (user, 2026-12-02):** "don't ask me anything related to further experiments". Two
+  sessions in a herdr tab build, run and analyse experiments in parallel until results are good; grilling tickets on
+  experiment design are decided by the agent and marked as delegated. Log: [experiment log](assets/experiment-log.md).
 - **Groundwork and experiments allowed:** task tickets that gather data (workspace snapshot, baseline runs)
   and experiment tickets are executed in this map. Everything else is a decision.
 - Tracker: local markdown, see [README](README.md). Frontier: `uv run python wayfinder/frontier.py`.
@@ -60,6 +63,8 @@ workspaces. The experiments that test the spec are run inside this map.
 - [Where are points lost?](0006-where-points-are-lost.md): 34.5 points lost per DEV run, about 21 of them code-catchable;
   biggest is premature give-up (7/run, `ERR_INTERNAL` never scores), then answer shape (~10/run: requested pattern,
   `<YES>`, non-file refs, `security.md` on denials); repeat losses need judgement (staff authority, fraud review).
+- [When is a change a real improvement on ECOM?](0008-real-improvement-test.md) (delegated): 2 DEV runs per candidate,
+  keep at ≥ +5 pp over the best mean (3rd run decides in between); PROD totals from a 75% DEV mean on; general rules only.
 
 ## Not yet specified
 

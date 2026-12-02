@@ -22,12 +22,11 @@ from connectrpc.errors import ConnectError
 from google.protobuf.json_format import MessageToDict
 
 from ecom1 import term
-from ecom1.agent import run_agent
-from ecom1.prompts import system_prompt
+from ecom1.agent import get_agent
 from ecom1.config import Settings
 from ecom1.recorder import RunRecorder
 
-RUN_NAME = "@raquelpanapalen {model}+ecom1-sample"  # shown on BitGN for every run
+RUN_NAME = "@raquelpanapalen {model}+ecom1-{agent}"  # shown on BitGN for every run
 
 
 def _print_results(result, played: set[str]) -> None:
@@ -86,6 +85,7 @@ def list_tasks(settings: Settings) -> None:
 
 
 def run_benchmark(settings: Settings, task_filter: list[str], jobs: int = 1) -> None:
+    agent = get_agent(settings.agent)
     client = HarnessServiceClientSync(settings.bitgn_url)
 
     print("Connecting to BitGN", client.status(StatusRequest()))
@@ -96,12 +96,13 @@ def run_benchmark(settings: Settings, task_filter: list[str], jobs: int = 1) -> 
     )
 
     run = client.start_run(StartRunRequest(
-        name=RUN_NAME.format(model=settings.model_id),
+        name=RUN_NAME.format(model=settings.model_id, agent=settings.agent),
         benchmark_id=settings.benchmark_id,
         api_key=settings.bitgn_api_key,
     ))
     rec = RunRecorder(run.run_id, settings.benchmark_id, settings.model_id,
-                      system_prompt(settings.hint), task_filter, effort=settings.effort)
+                      agent.system_prompt(settings.hint), task_filter, effort=settings.effort,
+                      agent=settings.agent, label=settings.label)
     print(f"run_id={run.run_id} recording to {rec.dir}")
 
     played: dict[str, str] = {}  # task_id -> trial_id
@@ -122,7 +123,7 @@ def run_benchmark(settings: Settings, task_filter: list[str], jobs: int = 1) -> 
             played[t.task_id] = t.trial_id
 
         try:
-            run_agent(settings.model_id, t.harness_url, t.instruction, trial, settings.hint, verbose=verbose,
+            agent.run_agent(settings.model_id, t.harness_url, t.instruction, trial, settings.hint, verbose=verbose,
                       effort=settings.effort)
         except Exception as exc:
             if verbose:

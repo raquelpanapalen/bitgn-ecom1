@@ -30,9 +30,12 @@ class Settings:
     model_id: str
     hint: str
     effort: str
+    agent: str = "sample"
+    label: str = ""
 
 
-def get_settings(*, prod: bool = False, model: str | None = None, effort: str | None = None) -> Settings:
+def get_settings(*, prod: bool = False, model: str | None = None, effort: str | None = None,
+                 agent: str | None = None, label: str = "") -> Settings:
     load_dotenv()
     benchmark = PROD_BENCHMARK if prod else (
         os.getenv("BENCH_ID") or os.getenv("BENCHMARK_ID") or DEV_BENCHMARK
@@ -44,4 +47,6 @@ def get_settings(*, prod: bool = False, model: str | None = None, effort: str | 
         model_id=model or os.getenv("MODEL_ID") or DEFAULT_MODEL,
         hint=os.getenv("HINT", ""),
         effort=effort or os.getenv("REASONING_EFFORT") or DEFAULT_EFFORT,
+        agent=agent or os.getenv("AGENT") or "sample",
+        label=label,
     )
