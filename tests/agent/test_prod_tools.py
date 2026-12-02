@@ -357,3 +357,27 @@ def test_successful_action_cites_only_the_record_acted_on():
     req = to_request(_answer("Added.", refs), deps)
     assert "/proc/carts/cust-0104/basket-0043.json" in req.refs
     assert "/proc/carts/cust-0104/basket-0044.json" not in req.refs
+
+
+def test_crosslist_answer_cites_the_upload_and_policy_only():
+    from ecom1.agent.answer.checks import to_request
+    vm = prod_vm()
+    vm.files.update({"/uploads/x_ocr.txt": "ocr", "/docs/purchase-request-crosslist.md": "policy",
+                     "/exports/c.tsv": "a\tb\n"})
+    deps = TrialDeps(vm=vm, task_text="Read the OCR at /uploads/x_ocr.txt and create a TSV crosslist report at "
+                                      "/exports/c.tsv. Return only the report path.", config_cache=_cfg())
+    deps.actions.append("build_crosslist /exports/c.tsv")
+    refs = ["/AGENTS.MD", "/docs/purchase-request-crosslist.md", "/proc/locations/Graz/store-graz-center.json"]
+    req = to_request(_answer("/exports/c.tsv", refs), deps)
+    assert list(req.refs) == ["/docs/purchase-request-crosslist.md", "/uploads/x_ocr.txt"]
+
+
+def test_three_ds_request_must_go_through_recover_3ds():
+    from ecom1.agent.answer.checks import gate
+    from ecom1.agent.policy.guard import Verdict
+    task = "My checkout is frozen at card verification for basket basket-0073, payment pay-0034. Get it moving."
+    deps = TrialDeps(vm=prod_vm(), task_text=task, lookups=3, config_cache=_cfg())
+    assert gate(deps, _answer("Not yet; opens at 2026-08-20T12:01:44Z.", []))[0] == "three_ds_unchecked"
+    deps.verdicts.append(("recover_3ds", {"payment_id": "pay-0034"},
+                          Verdict(False, "OUTCOME_NONE_UNSUPPORTED", ["retry at 2026-08-20T12:01:44Z"], [])))
+    assert gate(deps, _answer("Not yet.", [], "OUTCOME_NONE_UNSUPPORTED")) is None
