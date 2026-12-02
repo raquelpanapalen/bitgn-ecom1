@@ -4,7 +4,6 @@ Bootstrap the context like the sample (tree, AGENTS.MD, date, identity), let the
 live runtime tools, then build the answer in code (to_request) and always send one.
 """
 
-from bitgn.vm.ecom.ecom_connect import EcomRuntimeClientSync
 from bitgn.vm.ecom.ecom_pb2 import ExecRequest, ReadRequest
 from connectrpc.errors import ConnectError
 from pydantic_ai import UsageLimits, capture_run_messages
@@ -16,6 +15,7 @@ from ecom1.agent.build import build_agent, build_reporter
 from ecom1.agent.answer.checks import Answer, to_request
 from ecom1.agent.deps import TrialDeps, parse_identity
 from ecom1.agent.prompt import system_prompt
+from ecom1.agent.runtime import TimedRuntime
 from ecom1.agent.settings import DEFAULT_EFFORT, EFFORTS, MAX_STEPS
 from ecom1.agent.tools.read import exec_text, render_tree
 from ecom1.llm import decisions
@@ -95,7 +95,7 @@ def solve(model: str, hint: str, prompt: str, deps: TrialDeps, rec: TrialRecorde
 
 def run_agent(model: str, harness_url: str, task_text: str, rec: TrialRecorder, hint: str = "",
               verbose: bool = True, effort: str | None = None) -> None:
-    vm = EcomRuntimeClientSync(harness_url)
+    vm = TimedRuntime.connect(harness_url)
     context, date_out, id_out = bootstrap(vm)
     identity, roles = parse_identity(id_out)
     rec.event("system_prompt", content=system_prompt(hint))

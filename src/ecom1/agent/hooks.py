@@ -1,14 +1,15 @@
 """Hooks around every model request and tool call: step warning, effort ladder, runtime errors, credits."""
 
 import dataclasses
+import time
 
 from connectrpc.errors import ConnectError
 from pydantic_ai import ModelRetry, RunContext
 from pydantic_ai.capabilities import Hooks
-from pydantic_ai.exceptions import ModelHTTPError, ToolFailed
+from pydantic_ai.exceptions import ModelHTTPError, ToolFailed, UsageLimitExceeded
 
 from ecom1.agent.deps import TrialDeps
-from ecom1.agent.settings import EFFORTS, MAX_STEPS, WARN_STEPS_LEFT
+from ecom1.agent.settings import EFFORTS, MAX_STEPS, TRIAL_BUDGET_S, WARN_BUDGET_SHARE, WARN_STEPS_LEFT
 from ecom1.errors import OutOfCredits, is_out_of_credits
 
 CAP_RETRY = "Your reply hit the output limit. Think less and reply again, briefly."
@@ -20,6 +21,17 @@ def _lower_effort(deps: TrialDeps) -> None:
 
 def guard_hooks() -> Hooks:
     hooks = Hooks()
+
+    @hooks.on.before_model_request
+    async def time_left(ctx: RunContext[TrialDeps], request_context):
+        """Stop a trial that has used its wall-clock budget (the trial then reports what it has); warn once before."""
+        elapsed = time.monotonic() - ctx.deps.started
+        if elapsed > TRIAL_BUDGET_S:
+            raise UsageLimitExceeded(f"trial wall-clock budget of {TRIAL_BUDGET_S} s used ({elapsed:.0f} s)")
+        if not ctx.deps.time_warned and elapsed > WARN_BUDGET_SHARE * TRIAL_BUDGET_S:
+            ctx.deps.time_warned = True
+            ctx.enqueue("Time is nearly up: finish now and give your final answer.")
+        return request_context
 
     @hooks.on.before_model_request
     async def steps_left(ctx: RunContext[TrialDeps], request_context):

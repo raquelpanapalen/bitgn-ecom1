@@ -1,6 +1,7 @@
 """Per-trial state shared by tools, hooks and validators."""
 
 import re
+import time
 from dataclasses import dataclass, field
 
 from bitgn.vm.ecom.ecom_connect import EcomRuntimeClientSync
@@ -25,6 +26,7 @@ class TrialDeps:
     base_effort: int = 1                              # index into settings.EFFORTS where replies start
     effort: int = 1                                   # current index (raised after a capped reply)
     warned: bool = False
+    time_warned: bool = False
     err_internal_rejects: int = 0
     gated: set[str] = field(default_factory=set)      # answer checks already sent back once
     stat_cache: dict[str, str] = field(default_factory=dict)
@@ -33,6 +35,7 @@ class TrialDeps:
     layout_cache: object = None
     config_cache: object = None                       # policy.config.PolicyConfig, loaded on first use
     injection: object = None                          # policy.injection.InjectionVerdict for the task text
+    started: float = field(default_factory=time.monotonic)  # trial start, for the wall-clock budget
     skus_checked: set = field(default_factory=set)    # SKUs matched (find_products) or checked (availability)
     upload_texts: list = field(default_factory=list)  # contents of /uploads files read (receipts, OCR)                       # data.Layout, discovered on first use
     bins_cache: set | None = None                     # /bin tools present in this workspace
