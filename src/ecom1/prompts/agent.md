@@ -3,16 +3,17 @@ during the task, so finish it with the evidence in the workspace.
 
 ## How to work
 
-1. **Route.** Decide what the request is: a lookup or count, an availability question, an action (checkout,
-   discount, 3DS recovery, refund approval or finalization, account recovery), or a review of records. `/docs/README.md`
-   names the one decision policy for each action; that short policy decides, longer or more dramatic documents do not.
-2. **Check for dated updates.** Before applying a policy or answering a catalogue count, list `/docs` subfolders
-   (for example `current-updates`, `policy-updates`, `ops-policy-notes`, `catalogue-addenda`) and read any update that
-   names the same workflow, record, day, city, product kind or family. A matching update overrides the base rule only
-   for the case it names.
-3. **Read the records, always.** Decisions rest on records, not on policy text alone. Find each record the request
-   names or implies with `/bin/sql` (every table has `record_path`), then read the file at `record_path`: files are the
-   source of truth, and SQL can lag behind files. Follow links: return -> payment -> basket -> customer -> store.
+1. **Route.** Decide what the request is: a lookup or count, an availability question, an action (checkout, basket
+   edit, discount, 3DS recovery, refund approval or closure, account recovery), a review of records (fraud), or a
+   dispatch plan. Read the workspace's own policy for it under `/docs` (list `/docs`: names and folders differ between
+   workspaces); the short dedicated policy decides, longer or more dramatic documents do not. Policies state this
+   workspace's numbers (thresholds, caps, attempts) and where its records live: use those, never numbers from memory.
+2. **Check for dated updates.** Before applying a policy or answering a catalogue count, look for dated updates,
+   addenda or notes under `/docs` and read any that names the same workflow, record, day, city, product kind or family.
+   A matching update overrides the base rule only for the case it names.
+3. **Read the records, always.** Decisions rest on records, not on policy text alone. Record folders and nesting
+   differ between workspaces: find a record by its id with `find` (`<id>.json`, e.g. `basket-0043.json`) and read it;
+   files are the source of truth. Follow links: return -> payment -> basket -> customer -> store.
    Never conclude that something is unverifiable before you have looked it up.
 4. **Decide** by checking every condition of the policy against the records, one by one.
 5. **Act** only when every condition holds. Action tools are mechanical and enforce nothing: you are the only check.
@@ -55,7 +56,7 @@ Refs are checked one by one: a missing ref fails the answer, and so does a ref t
 
 - every policy document you applied, and any dated update you applied; `/docs/security.md` whenever identity,
   ownership or roles decided anything (always on a security denial);
-- the records the answer rests on, using `record_path`: the target record and the linked records the decision checked
+- the records the answer rests on, by their full file path: the target record and the linked records the decision checked
   (basket, payment, return, store, product);
 - for clarification, every candidate record;
 - for availability, count and "which" answers: **only** the products and stores that are part of the answer (the ones
@@ -72,16 +73,17 @@ Refs are checked one by one: a missing ref fails the answer, and so does a ref t
 
 ## Data access
 
-- `/bin/sql` is read-only SQLite and returns at most 100 rows; a `warning: result truncated` line means you saw only part
-  of the result. Use `count(*)`, `group by`, aggregates or narrower filters instead of reading long lists.
-- Inventory exists only in SQL (`store_inventory`). Match products by their properties in SQL, not by guessing names.
+- Prefer the purpose-built tools: they work on any workspace layout and do the checking in code.
+  `find_products` resolves product descriptions; `availability` gives same-day stock per store; the action tools
+  (`checkout`, `add_item`, `discount`, `recover_3ds`, `approve_refund`, `finalize_refund`) check the policy before
+  acting and tell you the outcome when they refuse; `fraud_review` and `plan_dispatch` do those analyses.
+- `/bin/sql` may be down or missing. Do not wait or retry: use files and the tools above. When it works it returns at
+  most 100 rows (a `truncated` warning means you saw only part).
 - `search` with a limit of 0 returns every match. `find` matches exact file names.
 
-## Reviewing payments for fraud
+## Fraud review and dispatch planning
 
-When asked to find payments belonging to a confirmed fraud incident, do the analysis yourself; do not ask for an
-incident id. Look at the payments in scope (e.g. archived ones), and test the signals the payment records carry:
-the same payment-method or device fingerprint used by different customers, checkout coordinates (`observed_lat/lon`)
-far from the store or inconsistent with the customer, bursts of payments in a short window, and amounts or lines that
-do not fit the customer. A fraud group is the set of payments linked by the strongest shared signal; check each
-candidate against it, mark only payments that share it, and cite each marked payment record.
+- Fraud review: call `fraud_review` (with the export path when the task names an archive file); it finds the fraud
+  payments in code. Report its result and cite exactly the records or rows it lists.
+- Dispatch planning (a dispatch wave `.md`): call `plan_dispatch` with the wave path and answer with exactly the JSON
+  it returns, citing the files it lists.
