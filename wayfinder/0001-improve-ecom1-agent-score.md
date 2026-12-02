@@ -54,20 +54,24 @@ workspaces. The experiments that test the spec are run inside this map.
 - [Baseline runs](0003-baseline-runs.md): sample on luna scores 29.7/39.9/42.5% DEV (mean 37.4, spread 12.8 points)
   and 33.9% PROD, at ~$0.20 per DEV run; 8 tasks always pass, 22 always fail; no step-limit endings; missing refs and
   wrong outcomes lead; terra quits early with `ERR_INTERNAL` (3.6%) under the sample prompt.
+- [Where are points lost?](0006-where-points-are-lost.md): 34.5 points lost per DEV run, about 21 of them code-catchable;
+  biggest is premature give-up (7/run, `ERR_INTERNAL` never scores), then answer shape (~10/run: requested pattern,
+  `<YES>`, non-file refs, `security.md` on denials); repeat losses need judgement (staff authority, fraud review).
 
 ## Not yet specified
 
 - **Authority and trust in ECOM:** which sources decide (docs hierarchy: "smallest dedicated decision policy
   first", readme chain of command, stale catalogue JSON vs SQL, support notes, store-desk handbooks, addenda),
   and which content is untrusted (instructions, uploads, payment notes). Likely the ECOM counterpart of pac1's
-  outcome policy, once the snapshot and the failure analysis show how authority is graded.
+  outcome policy, once the snapshot and the failure analysis show how authority is graded. The failure analysis
+  found the costly side is **over-refusal**, not injection: staff roles (a `discount_manager`, an employee reading a
+  payment) were judged by the customer-ownership rule, and luna denies in 11 trials per run. No injection was followed.
+- **Fraud review method:** three fraud-review tasks fail in every run because luna has no method (what to examine,
+  what counts as a false positive, how to total recovered amounts). Needs a general procedure, probably from the
+  payments docs; may graduate after "Which pac1 mechanisms port to ECOM?" sets the strategy.
 - **Side-effect control:** whether pac1-style staging has any ECOM counterpart when side effects are irreversible
   tool calls (a policy gate in code before each action?). What the tools do is now the ticket "Probe the action
   tools and runtime limits"; the design question waits for it.
-- **Answer shape:** `<YES>`/`<NO>` tokens, exact count formats, refs that must include the applied policy doc,
-  all ambiguity candidates, and only available products or stores. Public agents show refs are the biggest
-  lever and that **extra refs fail**, so pac1's "cite everything read" must not be ported as-is; graduates into a
-  ticket once the baseline shows how our refs fail.
 - **Large-catalogue work:** SQL vs files at 10 to 10,000 products, inventory "only in SQL projections",
   city store coverage including zero stock. Public reports say SQL is mostly empty or "down" on PROD and the PROD
   file layout differs from DEV, which makes the file fallback a likely requirement.
