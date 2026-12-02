@@ -21,6 +21,7 @@ v1 (`src/ecom1/agent/v1.py`, E1) and `prompts/v1.md` (E2) were removed: see comm
 | E3 | ecom-code | agent v2 (`c38fc5e`…`b89c242` + policy/facts `60da4ed`): Pydantic AI core, v1 gates + 1a/1b/3 validators, guarded actions + `prompts/v2.md` | 85.9 (PcVPkKUF), 86.0 (aTDyAzW3) | **86.0** | – | $0.32 (23 s/trial) | **kept** (+16.6 pp over E2; half E1's cost, 3.5× faster): new best |
 | E3p | wayfinder | prompt only: sample loop + `prompts/v2.md` (ref rules, no give-up) | 70.1 (2vCU1gPe), 76.8 (uQnXURmS) | 73.5 | – | $0.89 | not kept: +4 pp over E2 but $0.45/run and 105 s/trial; superseded by E3 |
 | E4 | ecom-code + wayfinder | E3 + `find_products` (catalog resolved in code via SQL) | 81.5 (1CVtT1g3), 82.9 (rkoFsCTY) | 82.2 | **53.1** (kEE35KJf) | $0.28 DEV + $0.23 PROD | **rejected** (≤ E3 on DEV); PROD gap 30 pp: see below |
+| E5 | both | layout-independent agent (`2ac5c89`): records by content/id (agent/data), every policy number read from the workspace docs (policy/config), files-only facts, discovered /bin commands, add_item, availability, fraud_review, plan_dispatch, layout-agnostic prompt | 88.4 (fRQHJeUo), 88.5 (DjaW1hXA) | **88.4** | **65.7** (Yhz2BgfV) | $0.24 DEV + $0.15 PROD (20 s/trial) | **kept**: PROD +12.6 pp over E4, DEV +2.4 over E3, cheaper and faster on both |
 
 **E1 vs E2 (classifier, lost points per run):** give-up 4.5 → 0.5 and parse failures 2.5 → 0 with v1's gates, and
 fraud tasks now get attempted; but invalid refs rise 5.5 → 7.5. Both agents cite records the grader rejects:
