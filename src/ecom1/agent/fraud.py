@@ -13,6 +13,10 @@ a physical or domain bound, chosen independently of any grader:
    - MAX_SPEED_KMH = 250: motorways in the region are limited to 130 km/h and the fastest trains run at ~230 km/h; a
      flight between these cities takes over an hour door to door, i.e. well under 250 km/h on average. Anything
      faster is not one person moving.
+   - The whole sitting is the incident: once an identity is shown at two places it cannot be at, it cannot be told
+     which of its payments in that sitting (consecutive gaps under INCIDENT_GAP_S) were the genuine ones, so all of
+     them are flagged, including those between nearby branches. INCIDENT_GAP_S = 3600: an online order session with
+     browsing and retries spans minutes to tens of minutes; an hour of silence starts a new sitting.
    - MIN_DISTANCE_KM = 20: geolocation of a checkout (GPS, network or IP) is only accurate to a few km to ~20 km, and
      branches of one city are a few km apart; closer positions are treated as the same place.
 2. **One session at several branches.** A person checks out in one place at a time. One customer's single checkout
@@ -54,6 +58,7 @@ from datetime import datetime
 MAX_SPEED_KMH = 250.0    # see the module docstring for each bound
 MIN_DISTANCE_KM = 20.0
 SESSION_GAP_S = 120
+INCIDENT_GAP_S = 3600
 BURST_MIN_BRANCHES = 3
 SHARED_DEVICE_MIN_ACCOUNTS = 3
 SHARED_DEVICE_WINDOW_S = 3600
@@ -122,17 +127,35 @@ def _by(payments: list[Payment], key: str) -> dict[str, list[Payment]]:
     return groups
 
 
+def _sittings(ordered: list[Payment], gap_s: int) -> list[list[Payment]]:
+    out: list[list[Payment]] = []
+    for p in ordered:
+        if out and (p.created - out[-1][-1].created).total_seconds() < gap_s:
+            out[-1].append(p)
+        else:
+            out.append([p])
+    return out
+
+
 def travel_findings(payments: list[Payment], key: str) -> list[Finding]:
+    """Impossible hops between consecutive payments of one identity; each hop flags the sittings at both ends."""
     out = []
     for ident, group in _by(payments, key).items():
-        ordered = sorted(group, key=lambda p: p.created)
+        sittings = _sittings(sorted(group, key=lambda p: p.created), INCIDENT_GAP_S)
+        where = {p.ref: i for i, st in enumerate(sittings) for p in st}
+        ordered = [p for st in sittings for p in st]
+        hit: dict[int, list[str]] = {}
         for last, first in zip(ordered, ordered[1:]):
             dist = km(last.lat, last.lon, first.lat, first.lon)
             speed = dist / max((first.created - last.created).total_seconds() / 3600, 1e-6)
             if dist > MIN_DISTANCE_KM and speed > MAX_SPEED_KMH:
-                minutes = (first.created - last.created).total_seconds() / 60
-                out.append(Finding(f"travel:{key}", (last.ref, first.ref),
-                                   f"{key} {ident}: {dist:.0f} km in {minutes:.0f} min ({speed:.0f} km/h)"))
+                hop = f"{dist:.0f} km in {(first.created - last.created).total_seconds() / 60:.0f} min ({speed:.0f} km/h)"
+                for i in {where[last.ref], where[first.ref]}:
+                    hit.setdefault(i, []).append(hop)
+        for i, hops in sorted(hit.items()):
+            out.append(Finding(f"travel:{key}", tuple(p.ref for p in sittings[i]),
+                               f"{key} {ident}: {'; '.join(dict.fromkeys(hops[:3]))} "
+                               f"(sitting of {len(sittings[i])} payments)"))
     return out
 
 

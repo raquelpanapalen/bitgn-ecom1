@@ -55,9 +55,11 @@ def test_one_session_paying_three_branches_is_flagged_whatever_the_cards():
 
 
 def test_far_apart_seconds_later_is_travel_even_within_one_sitting():
-    # E5-prod t035: Vienna, then Graz 13 s later, same customer: impossible, sitting or not
-    ps = [pay("a", "c1", 0, "vienna"), pay("b", "c1", 13 / 60, "graz"), pay("c", "c1", 0.5, "graz")]
-    assert {p.ref for p in fraud.review(ps).flagged} == {"a", "b"}
+    # E5-prod t035: Vienna, then Graz 13 s later, same customer: impossible, sitting or not; the Graz payment right
+    # after belongs to the same compromised sitting; one five hours later starts a new one
+    ps = [pay("a", "c1", 0, "vienna"), pay("b", "c1", 13 / 60, "graz"), pay("c", "c1", 20, "graz"),
+          pay("d", "c1", 320, "graz")]
+    assert {p.ref for p in fraud.review(ps).flagged} == {"a", "b", "c"}
 
 
 def test_staffed_or_shared_in_store_terminals_are_not_reviewed():
