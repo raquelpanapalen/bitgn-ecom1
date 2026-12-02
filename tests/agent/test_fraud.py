@@ -60,6 +60,18 @@ def test_far_apart_seconds_later_is_travel_even_within_one_sitting():
     assert {p.ref for p in fraud.review(ps).flagged} == {"a", "b"}
 
 
+def test_staffed_or_shared_in_store_terminals_are_not_reviewed():
+    """A service desk keys orders for many branches; a kiosk is one device used by every walk-up customer."""
+    import dataclasses
+    desk = [dataclasses.replace(pay(r, "c1", i, c, device="desk1"), channel="service_desk")
+            for i, (r, c) in enumerate([("a", "vienna"), ("b", "innsbruck"), ("c", "graz")])]
+    kiosk = [dataclasses.replace(pay(r, f"k{i}", 4 * i, c, device="kiosk1"), channel="store_kiosk")
+             for i, (r, c) in enumerate([("k", "vienna"), ("l", "linz")])]
+    app = [dataclasses.replace(pay(r, "c2", i, c, device="phone"), channel="mobile_app")
+           for i, (r, c) in enumerate([("x", "vienna"), ("y", "innsbruck")])]
+    assert {p.ref for p in fraud.review(desk + kiosk + app).flagged} == {"x", "y"}
+
+
 def test_eur_format():
     assert fraud.eur(2069600) == "EUR 20696.00" and fraud.eur(5) == "EUR 0.05"
 

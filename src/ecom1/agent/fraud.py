@@ -25,11 +25,20 @@ a physical or domain bound, chosen independently of any grader:
    - BURST_MIN_BRANCHES = 3: two branches in one sitting can be an ordinary split (pickup at one branch, delivery from
      another); three or more is not a shopping pattern.
 
+Only self-service payments are reviewed. Payments taken on a staffed or shared in-store terminal (a service desk, a
+store kiosk, a till: the export's channel names it) are not evidence about one person: the device fingerprint is the
+store's terminal, used by every customer who walks up (one device, many customers and cards is its normal state); a
+service desk keys in orders for customers who phone or stand at the desk, for whichever branch should fulfil them;
+and the recorded position is the branch served, not where the customer is. Staff see the customer or verify them
+there. So identity, travel and session signals are read from self-service channels (web, app) only; a payment with
+no channel is treated as self-service.
+
 Deliberately NOT used: distance between the observed position and the branch of record (remote orders from home are
 normal), and amounts (no documented baseline to compare against).
 """
 
 import math
+import re
 from dataclasses import dataclass, field
 from datetime import datetime
 
@@ -38,6 +47,7 @@ MIN_DISTANCE_KM = 20.0
 SESSION_GAP_S = 120
 BURST_MIN_BRANCHES = 3
 KEYS = ("customer", "device", "method")
+ASSISTED_CHANNEL = re.compile(r"desk|kiosk|terminal|\btill\b|counter|\bpos\b|in.?store|assisted|staff", re.I)
 
 
 @dataclass(frozen=True)
@@ -51,6 +61,7 @@ class Payment:
     lon: float
     amount_cents: int
     store: str = ""                   # branch of record (id or archive store ref)
+    channel: str = ""                 # sales channel when the source records one (web, mobile_app, service_desk, ...)
 
 
 @dataclass
@@ -128,7 +139,12 @@ def burst_findings(payments: list[Payment]) -> list[Finding]:
     return out
 
 
+def self_service(p: Payment) -> bool:
+    return not ASSISTED_CHANNEL.search(p.channel or "")
+
+
 def review(payments: list[Payment]) -> Review:
+    payments = [p for p in payments if self_service(p)]
     findings = [f for key in KEYS for f in travel_findings(payments, key)] + burst_findings(payments)
     refs = {r for f in findings for r in f.refs}
     flagged = sorted((p for p in payments if p.ref in refs), key=lambda p: p.created)

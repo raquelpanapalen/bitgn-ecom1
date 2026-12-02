@@ -19,7 +19,8 @@ def to_payment(path: str, rec: dict) -> fraud.Payment | None:
             method=data.field(rec, "payment_method_fingerprint", ""),
             created=fraud.parse_time(data.field(rec, "created_at")),
             lat=float(data.field(rec, "observed_lat")), lon=float(data.field(rec, "observed_lon")),
-            amount_cents=int(data.field(rec, "amount_cents")), store=data.field(rec, "store_id", "") or "")
+            amount_cents=int(data.field(rec, "amount_cents")), store=data.field(rec, "store_id", "") or "",
+            channel=str(rec.get("channel") or rec.get("sales_channel") or ""))
     except (TypeError, ValueError):
         return None  # a payment without a time, position or amount cannot be reviewed
 
@@ -43,7 +44,7 @@ def load_export(vm, path: str) -> list[fraud.Payment]:
             ref=f"{path}#row={r['row_id']}", customer=r.get("customer_ref", ""), device=r.get("device_fingerprint", ""),
             method=r.get("payment_method_fingerprint", ""), created=fraud.parse_time(r["created_at"]),
             lat=float(r["observed_lat"]), lon=float(r["observed_lon"]), amount_cents=int(r["amount_cents"]),
-            store=r.get("store_ref", "")))
+            store=r.get("store_ref", ""), channel=r.get("archive_channel") or r.get("channel") or ""))
     return out
 
 
@@ -55,7 +56,8 @@ def render(rv: fraud.Review, source: str) -> str:
              "Cite EXACTLY these refs (no others), and report the total in the format the request asks for:"]
     lines += [f"  {p.ref}  {p.amount_cents} cents  {p.created.isoformat()}" for p in rv.flagged]
     lines.append("Why (impossible travel between checkouts of one customer/device/card, or one checkout session "
-                 "paying 3+ branches):")
+                 "paying 3+ branches; staffed/shared in-store terminals such as service desks and kiosks are not "
+                 "evidence about one person and are not reviewed):")
     lines += [f"  {f.detail}: {', '.join(r.rsplit('/', 1)[-1] for r in f.refs)}" for f in rv.findings[:40]]
     return "\n".join(lines)
 
