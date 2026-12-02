@@ -163,3 +163,21 @@ def test_mentioned_skus_cited_per_workspace_catalogue_rule():
                              "/proc/catalog/Brand/PT-D.json"}                     # task, upload, checked
     assert "/proc/catalog/Brand/PT-B.json" not in to_request(ans, deps_for(True, True)).refs   # 'but not Y'
     assert list(to_request(ans, deps_for(False, False)).refs) == refs[:1]        # rule absent (DEV): nothing added
+
+
+def test_find_products_falls_back_to_files_when_sql_fails():
+    from bitgn.vm.ecom.ecom_pb2 import ExecResponse
+
+    class SqlDown(FakeVM):
+        def exec(self, req):
+            self.execs.append((req.path, list(req.args)))
+            return ExecResponse(stderr="PowerTools PROD MS SQL cluster is down. Wait 8 seconds and retry.", exit_code=1)
+
+    vm = SqlDown({"/proc/catalog/Heco/FST-1.json": json.dumps({
+        "sku": "FST-1", "price_cents": 100, "brand": "Heco", "series": "Zinc Plated", "model": "HECO 3DW-64B",
+        "name": "Heco washer", "properties": {"fastener_type": "bolt"}})}, bins=PROD_BINS)
+    deps = TrialDeps(vm=vm, task_text="t")
+    text = ("Do you carry the Nut Bolt and Washer from Heco in the Heco Zinc Plated HECO 3DW-64B Nut Bolt and Washer "
+            "line that has fastener type bolt?")
+    _, returned = run(deps, [[("find_products", {"text": text})], final("ok")])
+    assert "FST-1" in returned and "sql failed" not in returned

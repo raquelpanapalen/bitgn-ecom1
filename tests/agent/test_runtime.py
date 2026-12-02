@@ -60,3 +60,19 @@ def test_trial_over_budget_stops_the_agent(monkeypatch):
     deps.started -= 10_000
     with pytest.raises(UsageLimitExceeded):
         run(deps, [final("ok")])
+
+
+def test_unexpected_tool_error_goes_back_to_the_model(monkeypatch):
+    from ecom1.agent.deps import TrialDeps
+    from ecom1.agent.tools import read as read_tools
+    from tests.agent.test_agent import FakeVM, final, run
+    monkeypatch.setenv("OPENAI_API_KEY", "test")
+
+    def boom(*a, **k):
+        raise ValueError("sql failed: cluster down")
+
+    monkeypatch.setattr(read_tools, "_store_record", boom)
+    deps = TrialDeps(vm=FakeVM({}), task_text="t")
+    out, returned = run(deps, [[("availability", {"store": "s", "skus": ["X"]})], final("ok")])
+    assert "availability failed: ValueError" in returned and out.message == "ok"
+    assert deps.tool_errors == 1 and deps.checks[-1]["tool_exception"] == "availability"

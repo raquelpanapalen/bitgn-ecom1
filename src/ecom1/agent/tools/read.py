@@ -153,6 +153,19 @@ def sql_rows(vm, query: str) -> list[dict]:
     return rows if isinstance(rows, list) else []
 
 
+def product_family_from_files(deps: TrialDeps, brand: str) -> list[dict]:
+    """A brand's product records, shaped like catalog.sql_family rows (no SQL)."""
+    from ecom1.agent import data
+    rows = []
+    for path, rec in data.records(deps.vm, deps.layout(), "product"):
+        if str(data.field(rec, "brand", "")).lower() != brand.lower():
+            continue
+        rows.append({"product_sku": data.field(rec, "sku"), "record_path": path, "brand": data.field(rec, "brand"),
+                     "series": rec.get("series", ""), "model": rec.get("model", ""),
+                     "product_name": data.field(rec, "name", ""), "properties": rec.get("properties") or {}})
+    return rows
+
+
 @read_tools.tool
 def find_products(ctx: RunContext[TrialDeps], text: str) -> str:
     """Resolve product descriptions written as "the <kind> from <brand> in the <line> line that has ..." (paste the
@@ -160,7 +173,10 @@ def find_products(ctx: RunContext[TrialDeps], text: str) -> str:
     record_path to cite. For counts and availability answers, cite only MATCH products that you counted / that are
     available; "matches the first clause group only" and unmatched clauses mean the described product does not exist."""
     from ecom1.agent import catalog
-    matches = catalog.resolve(lambda q: sql_rows(ctx.deps.vm, q), text)
+    try:
+        matches = catalog.resolve(lambda q: sql_rows(ctx.deps.vm, q), text)
+    except Exception:  # SQL down or failing (PROD): the same resolution from the product records
+        matches = [catalog.match(d, product_family_from_files(ctx.deps, d.brand)) for d in catalog.describe(text)]
     ctx.deps.lookups += 1
     out = catalog.render(matches)
     ctx.deps.skus_checked.update(re.findall(r"^\s*MATCH (\S+)", out, re.M))

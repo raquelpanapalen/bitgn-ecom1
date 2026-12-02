@@ -70,10 +70,14 @@ def guard_hooks() -> Hooks:
 
     @hooks.on.tool_execute_error
     async def runtime_errors(ctx: RunContext[TrialDeps], *, call, tool_def, args, error):
-        """A runtime error goes back to the model without using retry budget."""
+        """Runtime errors, and any unexpected error inside a tool, go back to the model as a failed call (no retry
+        budget used); a tool bug must never end the trial. Retries the model is asked for pass through."""
+        if isinstance(error, (ModelRetry, ToolFailed)) or not isinstance(error, Exception):
+            raise error
+        ctx.deps.tool_errors += 1
         if isinstance(error, ConnectError):
-            ctx.deps.tool_errors += 1
             raise ToolFailed(f"{error.code}: {error.message}")
-        raise error
+        ctx.deps.checks.append({"tool_exception": call.tool_name, "error": repr(error)[:300]})
+        raise ToolFailed(f"{call.tool_name} failed: {type(error).__name__}: {str(error)[:200]}. Try another way.")
 
     return hooks
