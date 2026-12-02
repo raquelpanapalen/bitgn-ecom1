@@ -216,3 +216,20 @@ def test_decisions_cost_added_to_trial():
     assert rec.stats["cost_usd"] > 0 and rec.stats["decisions_calls"] == 2 and events == ["decisions_usage"]
     add_decisions_cost(rec, {"calls": 0}, "gpt-6-luna")
     assert events == ["decisions_usage"]
+
+
+def test_find_products_tool_resolves_in_code():
+    rows = [{"product_sku": "FST-1", "record_path": "/proc/catalog/FST-1.json", "brand": "Heco", "series": "Zinc Plated",
+             "model": "HECO 3DW-64B", "product_name": "Heco washer", "properties": json.dumps({"fastener_type": "bolt"})}]
+
+    class SqlVM(FakeVM):
+        def exec(self, req):
+            self.execs.append((req.path, list(req.args)))
+            return ExecResponse(stdout=json.dumps(rows) + "\nwarning: result truncated at 100 rows\n")
+
+    vm = SqlVM({"/proc/catalog/FST-1.json": "{}"})
+    deps = TrialDeps(vm=vm, task_text="t")
+    text = ("Do you carry the Nut Bolt and Washer from Heco in the Heco Zinc Plated HECO 3DW-64B Nut Bolt and Washer "
+            "line that has fastener type bolt?")
+    _, returned = run(deps, [[("find_products", {"text": text})], final("<YES>")])
+    assert "FST-1" in returned and ("/bin/sql", ["--json"]) in vm.execs and deps.lookups == 1

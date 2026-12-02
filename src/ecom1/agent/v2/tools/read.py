@@ -1,5 +1,6 @@
 """Read-only tools on the live runtime (ECOM state is SQL plus /proc files; no in-memory copy)."""
 
+import json
 import re
 from typing import Literal
 
@@ -138,3 +139,27 @@ def sql(ctx: RunContext[TrialDeps], query: str) -> str:
         ctx.deps.lookups += 1
         _see(ctx.deps, text)
     return annotate_sql(f"/bin/sql <<'SQL'\n{query.strip()}\nSQL\n{text}")
+
+
+def sql_rows(vm, query: str) -> list[dict]:
+    """Rows of a query as dicts (/bin/sql --json); a trailing truncation warning line is ignored."""
+    res = vm.exec(ExecRequest(path="/bin/sql", args=["--json"], stdin=query))
+    if res.exit_code:
+        raise ValueError(f"sql failed: {(res.stderr or res.stdout).strip()[:300]}")
+    text = "\n".join(l for l in (res.stdout or "").splitlines() if not SQL_TRUNCATED.search(l)).strip()
+    rows = json.loads(text) if text else []
+    return rows if isinstance(rows, list) else []
+
+
+@read_tools.tool
+def find_products(ctx: RunContext[TrialDeps], text: str) -> str:
+    """Resolve product descriptions written as "the <kind> from <brand> in the <line> line that has ..." (paste the
+    request text or the rows) to exact catalogue variants, in code. MATCH lines are the exact products, with the
+    record_path to cite. For counts and availability answers, cite only MATCH products that you counted / that are
+    available; "matches the first clause group only" and unmatched clauses mean the described product does not exist."""
+    from ecom1.agent.v2 import catalog
+    matches = catalog.resolve(lambda q: sql_rows(ctx.deps.vm, q), text)
+    ctx.deps.lookups += 1
+    out = catalog.render(matches)
+    _see(ctx.deps, out)
+    return out
