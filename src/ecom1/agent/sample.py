@@ -2,8 +2,8 @@
 
 Kept behaviourally identical to the sample (same tools, schema, prompt, bootstrap
 calls and 30-step loop) so baseline runs measure the sample, not us. Operational
-changes only: reply cap with one retry on an unparseable reply, request timeout,
-and every call, tool result and answer written to the run record.
+changes only: reply cap with one retry on an unparseable reply, request timeout, a run-stopping
+OutOfCredits on a no-credits 429, and every call, tool result and answer written to the run record.
 """
 
 import json
@@ -33,6 +33,7 @@ from openai import OpenAI
 from pydantic import BaseModel, Field
 
 from ecom1 import term
+from ecom1.errors import OutOfCredits, is_out_of_credits
 from ecom1.agent.settings import MAX_OUTPUT_TOKENS, MAX_STEPS, REQUEST_TIMEOUT_S
 from ecom1.prompts import system_prompt  # noqa: F401  (re-exported: the agent's prompt)
 from ecom1.recorder import TrialRecorder
@@ -220,6 +221,9 @@ def _next_step(client: OpenAI, model: str, log: list, rec: TrialRecorder, step: 
         except Exception as exc:  # length cap raises LengthFinishReasonError; 400s at the cap too
             rec.add_call(model, step, getattr(exc, "completion", None) and exc.completion.usage, "error",
                          error=repr(exc)[:500], elapsed_ms=int((time.time() - started) * 1000))
+            if is_out_of_credits(exc):  # operational: stop the run instead of scoring 0 on every trial
+                rec.finish("out_of_credits", error=repr(exc)[:500])
+                raise OutOfCredits(repr(exc)[:300]) from exc
             continue
         choice = resp.choices[0]
         parsed = choice.message.parsed

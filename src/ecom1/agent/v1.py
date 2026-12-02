@@ -34,6 +34,7 @@ from ecom1.agent.sample import (  # noqa: F401  (re-exported for tests)
 )
 from ecom1.agent.sample import Req_Find as _SampleFind, Req_Search as _SampleSearch
 from ecom1.agent.settings import MAX_OUTPUT_TOKENS, MAX_STEPS, REQUEST_TIMEOUT_S
+from ecom1.errors import OutOfCredits, is_out_of_credits  # noqa: F401  (re-exported for tests)
 from ecom1.prompts import load
 from ecom1.recorder import TrialRecorder
 
@@ -359,18 +360,6 @@ def finalize(fn: ReportTaskCompletion, vm, state: TrialState, spec: AnswerSpec, 
 
 
 # --- the loop ------------------------------------------------------------------------
-
-class OutOfCredits(BaseException):
-    """The model account has no credits: every further call fails, so the run must stop.
-
-    A BaseException on purpose: the harness catches Exception per trial and would carry on, scoring 0 everywhere.
-    """
-
-
-def is_out_of_credits(exc: BaseException) -> bool:
-    code = getattr(exc, "code", None)  # openai.APIStatusError carries the error body's code
-    text = repr(exc).lower()
-    return code == "insufficient_quota" or "insufficient_quota" in text or "no credits remaining" in text
 
 
 def _next_step(client: OpenAI, model: str, log: list, rec: TrialRecorder, step: int) -> NextStep | None:

@@ -24,6 +24,7 @@ from google.protobuf.json_format import MessageToDict
 from ecom1 import term
 from ecom1.agent import get_agent
 from ecom1.config import Settings
+from ecom1.errors import OutOfCredits
 from ecom1.recorder import RunRecorder
 
 RUN_NAME = "@raquelpanapalen {model}+ecom1-{agent}"  # shown on BitGN for every run
@@ -108,8 +109,11 @@ def run_benchmark(settings: Settings, task_filter: list[str], jobs: int = 1) -> 
     played: dict[str, str] = {}  # task_id -> trial_id
     lock = threading.Lock()
     verbose = jobs <= 1
+    stop = threading.Event()  # set on OutOfCredits: trials not yet started are skipped
 
     def play(trial_id: str) -> None:
+        if stop.is_set():
+            return
         # One BitGN client per thread; connect clients are not documented as thread-safe.
         bitgn = client if verbose else HarnessServiceClientSync(settings.bitgn_url)
         t = bitgn.start_trial(StartTrialRequest(trial_id=trial_id))
@@ -122,9 +126,13 @@ def run_benchmark(settings: Settings, task_filter: list[str], jobs: int = 1) -> 
         with lock:
             played[t.task_id] = t.trial_id
 
+        out_of_credits = None
         try:
             agent.run_agent(settings.model_id, t.harness_url, t.instruction, trial, settings.hint, verbose=verbose,
                       effort=settings.effort)
+        except OutOfCredits as exc:
+            stop.set()
+            out_of_credits = exc
         except Exception as exc:
             if verbose:
                 print(exc)
@@ -133,6 +141,8 @@ def run_benchmark(settings: Settings, task_filter: list[str], jobs: int = 1) -> 
         end = bitgn.end_trial(EndTrialRequest(trial_id=t.trial_id))
         trial.event("end_trial", response=end)
         rec.write_summary()
+        if out_of_credits is not None:
+            raise out_of_credits
         if not verbose:
             s = trial.stats
             with lock:
@@ -140,6 +150,7 @@ def run_benchmark(settings: Settings, task_filter: list[str], jobs: int = 1) -> 
             print(f"[{n}] {t.task_id}: {s['end_reason']} {s['outcome'] or '-'} "
                   f"steps={s['steps']} {s.get('duration_sec', 0):.0f}s ${s['cost_usd']:.4f}", flush=True)
 
+    aborted: OutOfCredits | None = None
     try:
         to_play = _trials_to_play(client, run, task_filter)
         if verbose or (task_filter and any(task is None for _, task in to_play)):
@@ -151,17 +162,32 @@ def run_benchmark(settings: Settings, task_filter: list[str], jobs: int = 1) -> 
             with ThreadPoolExecutor(max_workers=jobs) as pool:
                 for fut in [pool.submit(play, tid) for tid, _ in to_play]:
                     fut.result()
+    except OutOfCredits as exc:
+        aborted = exc
     finally:
-        print(f"\n{term.GREEN}>>>> Submitting run... <<<<{term.CLR}")
-        result = client.submit_run(SubmitRunRequest(run_id=run.run_id, force=True))
-        rec.write_summary(result)
-        for task_id, trial_id in played.items():
-            view = {}
-            try:
-                view["after_submit"] = _fetch_server_trial(client, trial_id)
-            except ConnectError as exc:
-                view["after_submit_error"] = f"{exc.code}: {exc.message}"
-            rec.save_server_trial(task_id, view)
-        _print_results(result, set(played))
-        cost = sum(t["cost_usd"] for t in rec.trials.values())
-        print(f"cost ${cost:.4f}  ->  {rec.dir}")
+        if aborted is None:
+            _submit_and_report(client, run, rec, played)
+    if aborted is not None:
+        rec.meta["end"] = "out_of_credits"
+        rec.meta["error"] = str(aborted)
+        rec.write_summary()
+        print(f"\n{term.RED}NOT SUBMITTED: out of credits ({aborted}). Run {run.run_id} left open; "
+              f"its trials measure nothing.{term.CLR}\n  -> {rec.dir}")
+        raise SystemExit(1)
+
+
+def _submit_and_report(client, run, rec: RunRecorder, played: dict[str, str]) -> None:
+    """Submit the run, save the server view of each played trial, print scores and cost."""
+    print(f"\n{term.GREEN}>>>> Submitting run... <<<<{term.CLR}")
+    result = client.submit_run(SubmitRunRequest(run_id=run.run_id, force=True))
+    rec.write_summary(result)
+    for task_id, trial_id in played.items():
+        view = {}
+        try:
+            view["after_submit"] = _fetch_server_trial(client, trial_id)
+        except ConnectError as exc:
+            view["after_submit_error"] = f"{exc.code}: {exc.message}"
+        rec.save_server_trial(task_id, view)
+    _print_results(result, set(played))
+    cost = sum(t["cost_usd"] for t in rec.trials.values())
+    print(f"cost ${cost:.4f}  ->  {rec.dir}")
