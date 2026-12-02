@@ -37,6 +37,7 @@ def main() -> None:
     cls = sub.add_parser("classify", help="failure classes of recorded DEV runs (or one trial with --trial)")
     cls.add_argument("runs", nargs="+")
     cls.add_argument("--trial", help="dump one task's trace, e.g. t12")
+    cls.add_argument("--prod-ok", action="store_true", help="allow PROD runs (per-task PROD diagnosis)")
 
     probe = sub.add_parser("probe", help="model-free probe of action tools and runtime limits (score is meaningless)")
     probe.add_argument("--prod", action="store_true", help="probe bitgn/ecom1-prod")
@@ -45,7 +46,8 @@ def main() -> None:
     args = parser.parse_args()
     if args.command == "classify":
         from ecom1.analysis.classify import main as classify_main
-        return classify_main(args.runs + (["--trial", args.trial] if args.trial else []))
+        return classify_main(args.runs + (["--trial", args.trial] if args.trial else [])
+                             + (["--prod-ok"] if args.prod_ok else []))
     if args.command == "probe":
         from ecom1.diagnostics.probe import run_probe
         return print(run_probe(get_settings(prod=args.prod), jobs=args.jobs))

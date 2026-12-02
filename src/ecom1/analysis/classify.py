@@ -3,8 +3,8 @@
     uv run python -m ecom1.analysis.classify <run> [<run> ...]          classes + per-trial table
     uv run python -m ecom1.analysis.classify <run> --trial t12          compact dump of one trace
 
-A run is a run dir or a unique substring of its name (as in `ecom1 compare`). PROD runs are refused: their
-per-task feedback stays held out. The grader reports only the FIRST failed check, so the class here is a
+A run is a run dir or a unique substring of its name (as in `ecom1 compare`). PROD runs are refused unless
+`--prod-ok` is given (PROD diagnosis is allowed by the user from E5 on; before that per-task feedback was held out). The grader reports only the FIRST failed check, so the class here is a
 symptom-plus-trace heuristic (e.g. a refusal before any record was read is "give-up" whatever the score line
 says); read the trace before acting on a single trial.
 """
@@ -161,12 +161,16 @@ def classify(t: Trial) -> str:
     return f"other: {d[:60]}"
 
 
-def report(refs: list[str]) -> None:
+def _check_prod(ref: str, summary: dict, prod_ok: bool) -> None:
+    if summary["benchmark_id"].endswith("prod") and not prod_ok:
+        raise SystemExit(f"{ref}: PROD run; per-task feedback is held out unless --prod-ok is given")
+
+
+def report(refs: list[str], prod_ok: bool = False) -> None:
     runs = []
     for ref in refs:
         path, summary = _load(ref)
-        if summary["benchmark_id"].endswith("prod"):
-            raise SystemExit(f"{ref}: PROD run; per-task feedback is held out (use `ecom1 compare` for totals)")
+        _check_prod(ref, summary, prod_ok)
         runs.append((path, summary))
     failed = [t for p, s in runs for t in load_trials(p, s) if t.score < 1.0]
     n_runs = len(runs)
@@ -199,10 +203,9 @@ def report(refs: list[str]) -> None:
               f"| {cell(', '.join(t.refs)[:120])} |")
 
 
-def dump(ref: str, task: str, width: int = 300) -> None:
+def dump(ref: str, task: str, width: int = 300, prod_ok: bool = False) -> None:
     path, summary = _load(ref)
-    if summary["benchmark_id"].endswith("prod"):
-        raise SystemExit("PROD run: per-task traces are held out")
+    _check_prod(ref, summary, prod_ok)
     st = summary["trials"].get(task, {})
     print(f"# {task} score={st.get('score')} {st.get('score_detail')}")
     for e in _events(path / "trials" / f"{task}.jsonl"):
@@ -213,20 +216,34 @@ def dump(ref: str, task: str, width: int = 300) -> None:
             call = {k2: v for k2, v in (e.get("call") or {}).items() if v not in ("", [], None)}
             print(f"\n[{e['n']}] {json.dumps(call, ensure_ascii=False)[:width]}")
             print("   ", (e.get("error") or e.get("output") or "").replace("\n", "\n    ")[:width * 3])
+        elif k == "messages":  # main agent: tool calls, returns and retry prompts as message parts
+            for m in e.get("messages") or []:
+                for part in m.get("parts", []):
+                    pk = part.get("part_kind")
+                    if pk == "tool-call":
+                        print(f"\n[call] {part.get('tool_name')} {str(part.get('args'))[:width]}")
+                    elif pk == "tool-return":
+                        print("   ", str(part.get("content") or "").replace("\n", "\n    ")[:width * 3])
+                    elif pk == "retry-prompt":
+                        print(f"\n<retry> {str(part.get('content'))[:width * 2]}")
         elif k in ("bounce", "answer_fixed", "answer_spec"):
             print(f"\n<{k}> {json.dumps({x: y for x, y in e.items() if x not in ('t', 'kind', 'call')}, ensure_ascii=False)[:width * 2]}")
         elif k == "trial_end":
             print("\nEND:", e.get("end_reason"), json.dumps(e.get("answer"), ensure_ascii=False)[:width * 3])
+            if "refs" in e:
+                print("SENT:", json.dumps({"message": e.get("message"), "refs": e.get("refs"),
+                                           "checks": e.get("checks")}, ensure_ascii=False)[:width * 3])
 
 
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(prog="ecom1.analysis.classify", description=__doc__.splitlines()[0])
     ap.add_argument("runs", nargs="+")
     ap.add_argument("--trial", help="dump one task's trace (first run only)")
+    ap.add_argument("--prod-ok", action="store_true", help="allow PROD runs (per-task PROD diagnosis)")
     args = ap.parse_args(argv)
     if args.trial:
-        return dump(args.runs[0], args.trial)
-    report(args.runs)
+        return dump(args.runs[0], args.trial, prod_ok=args.prod_ok)
+    report(args.runs, prod_ok=args.prod_ok)
 
 
 if __name__ == "__main__":

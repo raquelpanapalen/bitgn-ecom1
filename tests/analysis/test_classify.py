@@ -44,3 +44,24 @@ def test_main_agent_trial_uses_sent_refs_and_checks(tmp_path):
     [t] = load_trials(tmp_path, summary)
     assert (t.message, t.refs, t.lookups, t.bounces, t.doc_reads) == ("sent", ["/docs/security.md"], 4, ["bad_refs"], 1)
     assert classify(t) == "over-refusal: DENIED_SECURITY (expected OK)"
+
+
+def test_prod_runs_need_prod_ok(tmp_path, capsys):
+    import pytest
+    from ecom1.analysis.classify import main
+    run = tmp_path / "run-x__prod"
+    (run / "trials").mkdir(parents=True)
+    summary = {"run_id": "run-prodtest1", "benchmark_id": "bitgn/ecom1-prod", "trials": {"t01": {
+        "score": 0.0, "score_detail": ["answer missing required reference '/docs/security.md'"],
+        "end_reason": "answered", "outcome": "OUTCOME_DENIED_SECURITY", "steps": 2}}}
+    (run / "summary.json").write_text(json.dumps(summary))
+    (run / "trials" / "t01.jsonl").write_text(json.dumps(
+        {"kind": "messages", "messages": MESSAGES}) + "\n" + json.dumps(
+        {"kind": "trial_end", "end_reason": "answered", "answer": {}, "message": "no", "refs": ["/docs/x.md"]}))
+    with pytest.raises(SystemExit):
+        main([str(run)])
+    main([str(run), "--prod-ok"])
+    assert "ref missing: /docs/security.md" in capsys.readouterr().out
+    main([str(run), "--trial", "t01", "--prod-ok"])
+    out = capsys.readouterr().out
+    assert "[call] find_products" in out and "SENT:" in out
