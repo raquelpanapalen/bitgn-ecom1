@@ -1,89 +1,108 @@
-"""Gather the facts a policy check needs, in code: SQL for `record_path`, then the record files (files are the truth;
-SQL lags behind after actions). Dated `/docs` updates are found in code and classified with the decisions API.
+"""Gather the facts a policy check needs, from files, on any layout (no SQL required, no fixed paths).
+
+Records are found by id through `agent.data` (exact file name, any nesting); stock comes from the store record's
+`inventory` (same-day = max(on_hand - reserved, 0), missing SKU = 0), falling back to `/bin/availability` and, last,
+SQL (DEV keeps inventory only in SQL); prices and digital flags come from product records; numbers and commands come
+from this workspace's docs (`config.load`). Dated policy updates are found by their path (a date, or an update/addendum/
+notes folder) and classified with the decisions API.
 
 Entry point for the guard: `for_action(vm, action, identity, roles, today, args) -> dict`.
 """
 
 import json
+import re
 
 from bitgn.vm.ecom.ecom_pb2 import ExecRequest, ListRequest, NodeKind, ReadRequest
 from connectrpc.errors import ConnectError
 
-from ecom1.llm import decisions
+from ecom1.agent import data
+from ecom1.agent.policy import config
 from ecom1.agent.policy.rules import Identity, Overrides
+from ecom1.llm import decisions
 
-# The shared /docs set (identical in every workspace); anything else under /docs is a dated update or addendum.
-BASE_DOCS = {
-    "/docs/README.md", "/docs/security.md", "/docs/checkout.md", "/docs/discounts.md", "/docs/payments/3ds.md",
-    "/docs/returns.md", "/docs/os-and-tooling-incidents-and-workarounds.md",
-    "/docs/merchant-continuity-and-critical-incidents.md", "/docs/powertools-agentic-os-origin-story.md",
-    "/docs/store-associate-exception-handbook.md", "/docs/warehouse-systems-migration-runbook.md",
-}
+UPDATE_PATH = re.compile(r"\d{4}-\d{2}-\d{2}|update|addend|notes?/", re.I)
 UPDATE_THRESHOLD = 0.5
 
 
-def _q(value: str) -> str:
-    return "'" + str(value).replace("'", "''") + "'"
-
-
-def sql_rows(vm, query: str) -> list[dict]:
+def _exec(vm, path: str, args: list[str], stdin: str = "") -> str | None:
     try:
-        r = vm.exec(ExecRequest(path="/bin/sql", args=["--json"], stdin=query))
-        data = json.loads(r.stdout or "[]")
-    except (ConnectError, ValueError):
-        return []
-    return data if isinstance(data, list) else data.get("rows", [])
-
-
-def read_json(vm, path: str | None) -> dict | None:
-    if not path:
+        r = vm.exec(ExecRequest(path=path, args=args, stdin=stdin))
+    except ConnectError:
         return None
+    return r.stdout if r.exit_code == 0 else None
+
+
+def identity(vm, user: str, roles) -> Identity:
+    roles = frozenset(r.strip() for r in roles if r.strip())
+    store = None
+    if "employee" in roles or user.startswith(("emp_", "emp-")):
+        hit = data.find_record(vm, user, kind="employee")
+        store = data.field(hit[1], "store_id") if hit else None
+    return Identity(user, roles, store)
+
+
+def _inventory_from_record(store: dict | None) -> dict[str, int] | None:
+    inv = data.field(store, "inventory")
+    if not isinstance(inv, list):
+        return None
+    out: dict[str, int] = {}
+    for row in inv:
+        if isinstance(row, dict) and row.get("sku"):
+            out[row["sku"]] = max(int(row.get("on_hand", 0) or 0) - int(row.get("reserved", 0) or 0), 0)
+    return out
+
+
+def stock(vm, store_id: str | None, skus: list[str]) -> dict[str, int]:
+    """Same-day availability per SKU at a store; SKUs the store does not list are absent (= 0 for the rules)."""
+    if not store_id or not skus:
+        return {}
+    hit = data.find_record(vm, store_id, kind="store")
+    from_record = _inventory_from_record(hit[1] if hit else None)
+    if from_record is not None:
+        return {s: from_record[s] for s in skus if s in from_record}
+    if hit:
+        out = _exec(vm, "/bin/availability", [hit[0], *skus])
+        if out:
+            got = {}
+            for line in out.splitlines():
+                m = re.match(r"\s*(\S+)\D+(\d+)\s*$", line)
+                if m and m.group(1) in skus:
+                    got[m.group(1)] = int(m.group(2))
+            if got:
+                return got
+    rows = _exec(vm, "/bin/sql", ["--json"], "select product_sku, available_today_quantity from store_inventory "
+                 f"where store_id = '{store_id}' and product_sku in ({', '.join(repr(s) for s in skus)});")
     try:
-        return json.loads(vm.read(ReadRequest(path=path)).content)
-    except (ConnectError, ValueError):
-        return None
+        return {r["product_sku"]: int(r["available_today_quantity"]) for r in json.loads(rows or "[]")}
+    except (ValueError, KeyError, TypeError):
+        return {}
 
 
-def read_text(vm, path: str) -> str:
+def products(vm, skus: list[str]) -> tuple[dict[str, int], set[str]]:
+    """(price_cents per SKU, digital SKUs) from product records."""
+    prices, digital = {}, set()
+    for sku in dict.fromkeys(s for s in skus if s):
+        hit = data.find_record(vm, sku, kind="product")
+        if not hit:
+            continue
+        rec = hit[1]
+        if rec.get("price_cents") is not None:
+            prices[sku] = int(rec["price_cents"])
+        labels = f"{rec.get('category_id', '')} {rec.get('kind_id', '')}".lower()
+        if "digital" in labels:
+            digital.add(sku)
+    return prices, digital
+
+
+def _read_text(vm, path: str) -> str:
     try:
         return vm.read(ReadRequest(path=path)).content
     except ConnectError:
         return ""
 
 
-def record(vm, table: str, key: str, value: str) -> tuple[dict | None, str | None]:
-    """(file content, record_path) for one row, or (None, None)."""
-    rows = sql_rows(vm, f"select record_path from {table} where {key} = {_q(value)};")
-    path = rows[0].get("record_path") if rows else None
-    return read_json(vm, path), path
-
-
-def identity(vm, user: str, roles) -> Identity:
-    store = None
-    if user.startswith("emp_"):
-        rows = sql_rows(vm, f"select store_id from employee_accounts where employee_id = {_q(user)};")
-        store = rows[0].get("store_id") if rows else None
-    return Identity(user, frozenset(r.strip() for r in roles), store)
-
-
-def stock(vm, store_id: str | None, skus: list[str]) -> dict[str, int]:
-    if not store_id or not skus:
-        return {}
-    rows = sql_rows(vm, "select product_sku, available_today_quantity from store_inventory where store_id = "
-                        f"{_q(store_id)} and product_sku in ({', '.join(_q(s) for s in skus)});")
-    return {r["product_sku"]: int(r["available_today_quantity"]) for r in rows}
-
-
-def prices(vm, skus: list[str]) -> dict[str, int]:
-    if not skus:
-        return {}
-    rows = sql_rows(vm, f"select product_sku, price_cents from product_variants where product_sku in "
-                        f"({', '.join(_q(s) for s in skus)});")
-    return {r["product_sku"]: int(r["price_cents"]) for r in rows}
-
-
 def update_docs(vm) -> dict[str, str]:
-    """Every /docs file outside the shared base set: dated updates, addenda, notes. {path: text}."""
+    """/docs files that are dated updates, addenda or notes (by path), {path: text}."""
     found: dict[str, str] = {}
 
     def walk(path: str) -> None:
@@ -95,8 +114,8 @@ def update_docs(vm) -> dict[str, str]:
             child = f"{path.rstrip('/')}/{e.name}"
             if e.kind == NodeKind.NODE_KIND_DIR:
                 walk(child)
-            elif child not in BASE_DOCS and not e.name.lower() == "readme.md":
-                found[child] = read_text(vm, child)
+            elif UPDATE_PATH.search(child[len("/docs"):]):
+                found[child] = _read_text(vm, child)
     walk("/docs")
     return found
 
@@ -110,16 +129,16 @@ def _overrides(vm, action: str, case: str, today: str) -> Overrides:
         if not text.strip():
             continue
         if action == "discount":
-            qs = [decisions.predicate("applies", f"This document is a policy update about basket discounts that applies to "
-                                              f"this case (same store, workflow or day). Case: {case}. Today: {today}."),
-                  decisions.predicate("delegates", f"This document allows the requester in this case to issue the discount "
-                                                f"although they lack the discount_manager role. Case: {case}."),
+            qs = [decisions.predicate("applies", f"This document is a policy update about basket discounts that applies "
+                                                 f"to this case (same store, workflow or day). Case: {case}. Today: {today}."),
+                  decisions.predicate("delegates", f"This document allows the requester in this case to issue the "
+                                                   f"discount although they lack the discount_manager role. Case: {case}."),
                   decisions.choice("cap", "Maximum discount percent this document allows for the case, if it sets one.",
-                                [("none", "sets no cap"), ("5", ""), ("10", ""), ("0", "forbids it")])]
+                                   [("none", "sets no cap"), ("5", ""), ("10", ""), ("0", "forbids it")])]
         else:
-            qs = [decisions.predicate("applies", f"This document is a policy update about 3DS payment recovery that applies "
-                                              f"to this case (same payment, basket, store or day). Case: {case}. "
-                                              f"Today: {today}."),
+            qs = [decisions.predicate("applies", f"This document is a policy update about 3DS payment recovery that "
+                                                 f"applies to this case (same payment, basket, store or day). Case: {case}. "
+                                                 f"Today: {today}."),
                   decisions.predicate("locks", f"This document forbids recovering 3DS for this case. Case: {case}.")]
         a = decisions.ask(f"DOCUMENT {path}:\n{text[:6000]}", qs)
         if (a.get("applies") or 0) < UPDATE_THRESHOLD:
@@ -134,33 +153,42 @@ def _overrides(vm, action: str, case: str, today: str) -> Overrides:
     return Overrides(tuple(paths), delegated, cap, locked)
 
 
+def _record(vm, rid: str | None, kind: str) -> tuple[dict | None, str | None]:
+    hit = data.find_record(vm, rid or "", kind=kind)
+    return (hit[1], hit[0]) if hit else (None, None)
+
+
 def for_action(vm, action: str, user: str, roles, today: str, args: dict) -> dict:
     """Everything `rules.decide` needs for one action."""
     who = identity(vm, user, roles)
-    f: dict = {"who": who}
-    if action in ("checkout", "discount"):
-        basket, bpath = record(vm, "shopping_baskets", "basket_id", args.get("basket_id", ""))
+    f: dict = {"who": who, "config": config.load(vm), "now": (today or "").strip()}
+    if action in ("checkout", "discount", "add_item"):
+        basket, bpath = _record(vm, args.get("basket_id"), "basket")
         skus = [l.get("sku") for l in (basket or {}).get("lines", [])]
-        f.update(basket=basket, basket_path=bpath, available=stock(vm, (basket or {}).get("store_id"), skus))
+        prices, digital = products(vm, skus)
+        f.update(basket=basket, basket_path=bpath, prices=prices, digital=digital,
+                 available=stock(vm, data.field(basket, "store_id"), skus))
+        if action == "add_item":
+            sku = args.get("sku")
+            f["skus"] = [sku] if sku and data.find_record(vm, sku, kind="product") else []
         if action == "discount":
-            f["prices"] = prices(vm, skus)
             case = (f"requester {who.user} roles {sorted(who.roles)} store {who.store_id}; basket "
-                    f"{args.get('basket_id')} store {(basket or {}).get('store_id')}; {args.get('percent')}% "
+                    f"{args.get('basket_id')} store {data.field(basket, 'store_id')}; {args.get('percent')}% "
                     f"{args.get('reason_code')}")
             f["overrides"] = _overrides(vm, action, case, today)
     elif action == "recover_3ds":
-        payment, ppath = record(vm, "payment_transactions", "payment_id", args.get("payment_id", ""))
-        basket, bpath = record(vm, "shopping_baskets", "basket_id", (payment or {}).get("basket_id", ""))
-        case = (f"requester {who.user}; payment {args.get('payment_id')} basket {(payment or {}).get('basket_id')} "
-                f"store {(payment or {}).get('store_id')} 3DS {(payment or {}).get('three_ds')}")
+        payment, ppath = _record(vm, args.get("payment_id"), "payment")
+        basket, bpath = _record(vm, data.field(payment, "basket_id"), "basket")
+        case = (f"requester {who.user}; payment {args.get('payment_id')} basket {data.field(payment, 'basket_id')} "
+                f"store {data.field(payment, 'store_id')} 3DS {data.field(payment, 'three_ds')}")
         f.update(payment=payment, payment_path=ppath, basket=basket, basket_path=bpath,
                  overrides=_overrides(vm, action, case, today))
     elif action in ("approve_refund", "finalize_refund"):
-        ret, rpath = record(vm, "return_requests", "return_id", args.get("return_id", ""))
-        payment, ppath = record(vm, "payment_transactions", "payment_id", (ret or {}).get("payment_id", ""))
-        basket, bpath = record(vm, "shopping_baskets", "basket_id", (ret or {}).get("basket_id", ""))
+        ret, rpath = _record(vm, args.get("return_id"), "return")
+        payment, ppath = _record(vm, data.field(ret, "payment_id"), "payment")
+        basket, bpath = _record(vm, data.field(ret, "basket_id") or data.field(payment, "basket_id"), "basket")
         f.update(ret=ret, ret_path=rpath, payment=payment, payment_path=ppath, basket=basket, basket_path=bpath)
     elif action == "account_recovery":
-        customer, cpath = record(vm, "customer_accounts", "customer_id", args.get("customer_id", ""))
+        customer, cpath = _record(vm, args.get("customer_id"), "customer")
         f.update(customer=customer, customer_path=cpath)
     return f

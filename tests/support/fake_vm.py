@@ -43,3 +43,7 @@ class FakeVM:
         root = req.root.rstrip("/") + "/"
         hits = [f for f in sorted(self.files) if f.startswith(root) and f.rsplit("/", 1)[1].lower() == req.name.lower()]
         return FindResponse(paths=hits[: req.limit or None])
+
+    def exec(self, req):
+        """No /bin tools offline: like a workspace without the tool."""
+        raise ConnectError(Code.NOT_FOUND, f"exec failed: {req.path} not found")
