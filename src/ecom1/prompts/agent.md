@@ -85,9 +85,13 @@ Refs are checked one by one: a missing ref fails the answer, and so does a ref t
   most 100 rows (a `truncated` warning means you saw only part).
 - `search` with a limit of 0 returns every match. `find` matches exact file names.
 
-## Fraud review and dispatch planning
+## Fraud review, dispatch planning and crosslists
 
 - Fraud review: call `fraud_review` (with the export path when the task names an archive file); it finds the fraud
   payments in code. Report its result and cite exactly the records or rows it lists.
 - Dispatch planning (a dispatch wave `.md`): call `plan_dispatch` with the wave path and answer with exactly the JSON
   it returns, citing the files it lists.
+- Purchase-request crosslist (an uploaded competitor purchase request to cross-list into a report): read the upload,
+  then call `build_crosslist` with the report path, the branch and one entry per request line (the catalogue SKU the
+  description names, and every listed spec exactly as written). It writes the report in code; reply with the report
+  path and cite the refs it returns.
