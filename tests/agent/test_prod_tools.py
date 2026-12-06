@@ -440,3 +440,46 @@ def test_inventory_export_cites_only_products_the_branch_lists():
     assert inventory_export_refs(deps, refs) == refs                      # nothing written: unchanged
     deps.actions.append("write_file /exports/i.csv")
     assert inventory_export_refs(deps, refs) == refs[:3]
+
+
+def test_a_tool_missing_from_a_failed_listing_is_confirmed_with_stat():
+    vm = prod_vm()
+    deps = TrialDeps(vm=vm, task_text="t")
+    deps.bins_cache = set()                          # as if the /bin listing had come back empty
+    assert deps.has_bin("/bin/discount") and not deps.has_bin("/bin/account-recovery")
+
+
+def test_a_failed_bin_listing_is_not_cached():
+    class Flaky:
+        def __init__(self, vm):
+            self.vm, self.calls = vm, 0
+
+        def __getattr__(self, name):
+            return getattr(self.vm, name)
+
+        def list(self, req):
+            self.calls += 1
+            if self.calls == 1:
+                raise TimeoutError("slow runtime")
+            return self.vm.list(req)
+    deps = TrialDeps(vm=Flaky(prod_vm()), task_text="t")
+    assert deps.bins() == set() and "/bin/discount" in deps.bins()
+
+
+def test_availability_count_cites_only_counted_products_on_hand():
+    from ecom1.agent.answer.checks import Answer, to_request
+    vm = prod_vm(bins=("checkout", "date", "id"))
+    vm.files["/proc/catalog/Brand/PT-A.json"] = json.dumps({"sku": "PT-A", "price_cents": 1})
+    vm.files["/proc/catalog/Brand/PT-Z.json"] = json.dumps({"sku": "PT-Z", "price_cents": 1})
+    from types import SimpleNamespace
+    cfg = SimpleNamespace(cite_mentioned_skus=False, skip_excluded_skus=False, yes_token=None, no_token=None,
+                          docs={}, cite_clarify_candidates=False)
+    deps = TrialDeps(vm=vm, task_text="How many of these have fewer than 5 ready today at graz center?",
+                     config_cache=cfg)
+    run(deps, [[("availability", {"store": "store-graz-center", "skus": ["PT-A", "PT-Z"], "at_least": 5})],
+               final("2")])
+    ans = Answer(message="2", summary="", outcome="OUTCOME_OK",
+                 grounding_refs=["/proc/locations/Graz/store-graz-center.json", "/proc/catalog/Brand/PT-A.json",
+                                 "/proc/catalog/Brand/PT-Z.json"])
+    assert list(to_request(ans, deps).refs) == ["/proc/locations/Graz/store-graz-center.json",
+                                                "/proc/catalog/Brand/PT-A.json"]

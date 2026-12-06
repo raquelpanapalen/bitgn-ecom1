@@ -70,7 +70,7 @@ def guarded(deps: TrialDeps, action: str, args: dict, path: str, argv: list[str]
             record: tuple[str, str] | None = None) -> str:
     if refused := injected(deps):
         return refused
-    if path not in deps.bins():
+    if not deps.has_bin(path):
         return missing_tool(path)
     verdict = guard(deps, action, args)
     if verdict is not None and not verdict.allowed:
@@ -83,7 +83,7 @@ def guarded(deps: TrialDeps, action: str, args: dict, path: str, argv: list[str]
 
 def refund_command(deps: TrialDeps, step: str) -> tuple[str, list[str]]:
     """(tool, subcommand) for a refund step ('approve' | 'close') in this workspace."""
-    if "/bin/refund" in deps.bins():
+    if deps.has_bin("/bin/refund"):
         return "/bin/refund", [step]
     return "/bin/payments", ["approve-refund" if step == "approve" else "refund"]
 

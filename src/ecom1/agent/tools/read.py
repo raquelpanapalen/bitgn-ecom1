@@ -224,7 +224,7 @@ def _availability_text(head: str, skus: list[str], stock: dict[str, int], at_lea
         low = [s for s in skus if s not in ok]
         out += (f"\n{len(ok)} of {len(skus)} have at least {at_least} available: {', '.join(ok) or 'none'}."
                 f"\n{len(low)} of {len(skus)} have fewer than {at_least} available: {', '.join(low) or 'none'}."
-                f"\nCount and cite the side the question asks for.")
+                f"\nCount the side the question asks for; cite only its SKUs with more than 0 available.")
     return out
 
 
@@ -237,7 +237,7 @@ def availability(ctx: RunContext[TrialDeps], store: str, skus: list[str], at_lea
     found = _store_record(deps, store)
     path = found[0] if found else store
     deps.lookups += 1
-    if "/bin/availability" in deps.bins() and found:
+    if found and deps.has_bin("/bin/availability"):
         res = deps.vm.exec(ExecRequest(path="/bin/availability", args=[path, *skus]))
         deps.seen.add(path)
         return f"/bin/availability {path} {' '.join(skus)}\n{exec_text(res)}"
@@ -252,8 +252,10 @@ def availability(ctx: RunContext[TrialDeps], store: str, skus: list[str], at_lea
             return (f"{path} carries no inventory and this workspace has no /bin/availability: inventory lives in the "
                     f"SQL projection here (store_inventory).")
         deps.seen.add(path)
+        deps.stock_seen.update({k: stock.get(k, 0) for k in skus})
         return _availability_text(f"availability at {path} (SQL store_inventory)", skus, stock, at_least)
     stock = {i.get("sku"): max(int(i.get("on_hand", 0)) - int(i.get("reserved", 0)), 0) for i in inventory}
     deps.seen.add(path)
     deps.read.add(path)
+    deps.stock_seen.update({k: stock.get(k, 0) for k in skus})
     return _availability_text(f"availability at {path} (from its inventory: on_hand - reserved)", skus, stock, at_least)

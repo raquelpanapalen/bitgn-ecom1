@@ -6,7 +6,7 @@ from urllib.parse import unquote
 from dataclasses import dataclass, field
 
 from bitgn.vm.ecom.ecom_connect import EcomRuntimeClientSync
-from bitgn.vm.ecom.ecom_pb2 import ListRequest
+from bitgn.vm.ecom.ecom_pb2 import ListRequest, StatRequest
 
 RECORD_ROOTS = ("/proc/", "/archive/", "/uploads/", "/run/")
 
@@ -40,6 +40,7 @@ class TrialDeps:
     injection: object = None                          # policy.injection.InjectionVerdict for the task text
     started: float = field(default_factory=time.monotonic)  # trial start, for the wall-clock budget
     times_seen: set = field(default_factory=set)      # ISO date-times seen in tool outputs (exact strings)
+    stock_seen: dict = field(default_factory=dict)    # sku -> same-day availability the availability tool reported
     skus_checked: set = field(default_factory=set)    # SKUs matched (find_products, crosslist); not merely stock-checked
     upload_texts: list = field(default_factory=list)  # contents of /uploads files read (receipts, OCR)                       # data.Layout, discovered on first use
     bins_cache: set | None = None                     # /bin tools present in this workspace
@@ -76,13 +77,27 @@ class TrialDeps:
         return YesNo(cfg.yes_token, cfg.no_token, bool(getattr(cfg, "yes_no_exact", True)))
 
     def bins(self) -> set[str]:
-        """The /bin tools this workspace has (DEV and PROD differ: /bin/refund, /bin/availability, ...)."""
+        """The /bin tools this workspace has (DEV and PROD differ: /bin/refund, /bin/availability, ...). A failed or
+        timed-out listing is not cached: an empty set then would make every tool look missing for the whole trial."""
         if self.bins_cache is None:
             try:
                 self.bins_cache = {f"/bin/{e.name}" for e in self.vm.list(ListRequest(path="/bin")).entries}
             except Exception:
-                self.bins_cache = set()
+                return set()
         return self.bins_cache
+
+    def has_bin(self, path: str) -> bool:
+        """Whether /bin has this tool; a tool missing from the listing is confirmed with stat before it counts as
+        absent."""
+        if path in self.bins():
+            return True
+        try:
+            self.vm.stat(StatRequest(path=path))
+        except Exception:
+            return False
+        if self.bins_cache is not None:
+            self.bins_cache.add(path)
+        return True
 
 
 def norm(path: str) -> str | None:

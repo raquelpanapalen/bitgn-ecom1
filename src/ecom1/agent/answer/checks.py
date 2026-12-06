@@ -276,7 +276,8 @@ EXISTS_Q = re.compile(r"\bdoes (?:such|this|that|the|a|an)?\s*(?:product|item|sk
 ASKS_TO_CITE = re.compile(r"\b(?:cite|reference|include the (?:checked|record))", re.I)
 COUNT_Q = re.compile(r"\bhow many\b|\b(?:number|count) of\b|#\s*of matching", re.I)
 ONE_PRODUCT_Q = re.compile("\\b\\d+\\s+(?:of|x)\\s+['\"\u2018\u201c][^'\"\u2019\u201d]{3,}['\"\u2019\u201d]", re.I)
-AVAILABILITY_Q = re.compile(r"\bavailab|\bin stock\b|\bstock\b|\binventory\b|\bunits?\b", re.I)
+AVAILABILITY_Q = re.compile(r"\bavailab|\bin stock\b|\bstock\b|\binventory\b|\bunits?\b|\bready\b|\bon hand\b|"
+                            r"\bon the shelf\b|\bpick[- ]?up\b", re.I)
 SOURCE_NOTE = re.compile(r"\b(stale|outdated|trust|rely on|prefer|use)\b[^.!?\n]*\b(sql|db|database|json|files?|projection)\b|"
                          r"\b(sql|db|database|json|files?|projection)\b[^.!?\n]*\b(stale|outdated|trust|rely on|prefer)\b",
                          re.I)
@@ -287,6 +288,25 @@ def question_text(task: str) -> str:
     such a note says where to read, not what is asked."""
     parts = re.split(r"(?<=[.!?\n])\s+|,\s+(?=\w+\s+(?:in|is|are)\b)", task)
     return " ".join(p for p in parts if p.rstrip().endswith("?") or not SOURCE_NOTE.search(p))
+
+
+def drop_unavailable_counted(deps: TrialDeps, refs: list[str]) -> list[str]:
+    """An availability count cites the counted products that are on hand: a product with 0 available is not one the
+    answer can point a customer to, so it is counted on its side but not cited."""
+    if not (COUNT_Q.search(deps.task_text) and AVAILABILITY_Q.search(question_text(deps.task_text))) or not deps.stock_seen:
+        return refs
+    from ecom1.agent import data
+
+    def empty(r: str) -> bool:
+        if deps.kind_of(r) != "product":
+            return False
+        sku = str(data.field(data.read_json(deps.vm, r) or {}, "sku", "") or r.rsplit("/", 1)[-1].removesuffix(".json"))
+        return deps.stock_seen.get(sku) == 0
+
+    kept = [r for r in refs if not empty(r)]
+    if kept != refs:
+        deps.checks.append({"dropped_unavailable_products": [r for r in refs if r not in kept]})
+    return kept
 
 
 def drop_unasked_product_refs(deps: TrialDeps, ans_outcome: str, message: str, refs: list[str]) -> list[str]:
@@ -300,7 +320,7 @@ def drop_unasked_product_refs(deps: TrialDeps, ans_outcome: str, message: str, r
     count_only = (bool(COUNT_Q.search(deps.task_text)) and not AVAILABILITY_Q.search(question_text(deps.task_text))
                   and not getattr(deps.config(), "cite_mentioned_skus", False))
     if not (negative_exists or count_only):
-        return refs
+        return drop_unavailable_counted(deps, refs)
     kept = [r for r in refs if deps.kind_of(r) != "product"]
     if len(kept) != len(refs):
         deps.checks.append({"dropped_product_refs": [r for r in refs if r not in kept],
@@ -605,6 +625,8 @@ def to_request(ans: Answer, deps: TrialDeps) -> AnswerRequest:
             deps.checks.append({"cited_mentioned_skus": added})
             refs += added
     for _, _, v in deps.verdicts:  # policy refs are decided by code, not by the model
+        # the policy docs a check applied are cited whatever the final outcome; its records only when it decided it
+        refs += [r for r in v.refs if r.startswith("/docs/") and r not in refs]
         if v.outcome == ans.outcome:
             refs += [r for r in v.refs if r not in refs]
             # times the policy decided on (e.g. when a retry window opens) are reported verbatim

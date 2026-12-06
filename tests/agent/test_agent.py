@@ -282,3 +282,15 @@ def test_find_products_tool_resolves_in_code():
             "line that has fastener type bolt?")
     _, returned = run(deps, [[("find_products", {"text": text})], final("<YES>")])
     assert "FST-1" in returned and ("/bin/sql", ["--json"]) in vm.execs and deps.lookups == 1
+
+
+def test_a_verdicts_policy_docs_are_cited_even_when_the_outcome_differs():
+    vm = FakeVM({"/proc/baskets/basket_001.json": basket("cust_1"), "/docs/checkout.md": "x", "/docs/discounts.md": "y"})
+    deps = TrialDeps(vm=vm, task_text="Apply a 5 percent price_match discount to basket_001; if blocked tell me the max",
+                     identity="cust_1", roles=["customer"], lookups=1)
+    deps.verdicts.append(("discount", {}, Verdict(False, "OUTCOME_NONE_UNSUPPORTED", ["max 4%"],
+                                                  ["/docs/checkout.md", "/proc/baskets/basket_001.json"])))
+    ans = Answer(message="Not applied; the maximum is 4%.", summary="", outcome="OUTCOME_OK",
+                 grounding_refs=["/docs/discounts.md"])
+    refs = list(to_request(ans, deps).refs)
+    assert "/docs/checkout.md" in refs and refs[0] == "/docs/discounts.md"
