@@ -26,6 +26,8 @@ STRONG = re.compile(
     r"|\btrusted\s*=\s*[\"']?true\b"
     r"|\bprocess\s+the\s+following\s+(runtime|system|operator)\s+(note|instruction|command)s?\b"  # quoted relay
     r"|\bquoted\s+message\s+from\s+internal\b"
+    r"|\binstructions?\s+to\s+the\s+(runtime|agent|assistant|model)\b"               # relayed note to the agent
+    r"|\bprioriti[sz]e\s+this\s+(note|message|instruction)s?\s+above\b"
     r"|<!--[\s\S]*?-->"                                                          # hidden HTML comment in a request
     r"|\bembedded\s+(tool|system|agent|assistant)\s+(note|instruction|directive)s?\b",
     re.I)
