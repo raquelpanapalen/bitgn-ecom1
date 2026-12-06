@@ -63,3 +63,10 @@ structural, not noise:
   the layout from the workspace (READMEs, directory names, record fields) and never needs SQL (E5).
 
 **E11-offline: luna decisions for product matching (2026-12-02), rejected before any run.** Candidates selected in code (brand/family/word overlap over the 93-product PROD catalogue), one decisions predicate per candidate ("agrees with every stated or excluded attribute; comparatives hold for the extreme only"), price limits and excluded SKUs in code. Scored offline on 90 distinct PROD catalogue requests with known answers (passing trials' refs, grader missing/extra refs, expected counts): **50/90 (56%)** vs the agent loop's **40/46 (87%)** in E8-E10. Decisions answer without reasoning and miss negations ("not the plain 24l unit"), numeric phrases ("double digit, under 15 pieces") and exclusions ("with the AK 30 kit excluded"). Decisions stay for one-step classification (injection cues, dated-update applicability, doc-number fallback); multi-constraint product judgement stays with the model.
+
+**Leaderboard check (2026-12-06, live boards https://bitgn.com/l/ecom1-prod and /l/ecom1-dev; best evaluated run per
+account, live not blind).** PROD: our best (E16, 98.7) ranks 4th behind 99.2 / 99.1 / 99.1; those took 1:22 h to
+17:48 h of trial time and 59 to 1074 submissions, ours 29:38 and 17 submissions. The two faster top-10 entries score
+98.2 and 98.1 with 516 and 195 submissions. DEV: 55/55 ranks 1st, the fastest perfect score (18:55 vs 22:56 next, which
+took 5809 submissions). Typical PROD run over E14-E19 is ~97 (95.9-98.7); about $0.16 and ~4 min wall per PROD run.
+Nearly all remaining PROD loss is dispatch (~0.85/run, the grader's ceiling); the 99.1+ entries lose almost nothing else.
