@@ -77,3 +77,7 @@ def test_build_crosslist_tool_writes_the_named_export(monkeypatch):
                      [[("build_crosslist", {"export_path": "/exports/y.tsv", "branch": "x", "lines": [line]})],
                       final("no")])
     assert "not a path the request names" in refused and "/exports/y.tsv" not in vm.files
+    slip = TrialDeps(vm=vm, task_text="create a TSV crosslist report at /exports/crosslist-htW8EEvT.tsv from /uploads/o.txt")
+    run(slip, [[("build_crosslist", {"export_path": "/exports/crosslist-htW8EEv.tsv", "branch": "PowerTools Graz Center",
+                                     "lines": [line]})], final("/exports/crosslist-htW8EEvT.tsv")])
+    assert "/exports/crosslist-htW8EEvT.tsv" in vm.files and "/exports/crosslist-htW8EEv.tsv" not in vm.files

@@ -547,8 +547,15 @@ def drop_unnamed_of_target_kind(deps: TrialDeps, refs: list[str]) -> list[str]:
                            if deps.kind_of(p) == k)}
     kinds.discard(None)
     kinds.discard("employee")
-    kept = [r for r in refs if deps.kind_of(r) not in kinds
-            or r.rsplit("/", 1)[-1].removesuffix(".json").lower() in named]
+    # the target need not have been read: its id prefix ('basket-0020' -> 'basket') names the kind too
+    prefixes = {re.match(r"[a-z]+", n).group(0) for n in named if not n.startswith("emp")}
+
+    def same_kind(r: str) -> bool:
+        stem = r.rsplit("/", 1)[-1].removesuffix(".json").lower()
+        m = re.match(r"([a-z]+)[-_][a-z0-9]+$", stem)
+        return deps.kind_of(r) in kinds or bool(m and m.group(1) in prefixes)
+
+    kept = [r for r in refs if not same_kind(r) or r.rsplit("/", 1)[-1].removesuffix(".json").lower() in named]
     if kept != refs:
         deps.checks.append({"dropped_unnamed_same_kind": [r for r in refs if r not in kept]})
     return kept

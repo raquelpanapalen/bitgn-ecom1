@@ -190,6 +190,21 @@ def _named_paths(task_text: str) -> list[str]:
     return [p.rstrip(".,;:)`'\"") for p in re.findall(r"(/[\w./+@-]+)", task_text)]
 
 
+def requested_write_path(deps: TrialDeps, path: str) -> str:
+    """The path the request names that the model meant: a slip in a long generated file name ('crosslist-htW8EEv.tsv'
+    for 'crosslist-htW8EEvT.tsv') is corrected to the one path the request names in the same folder, if it is close."""
+    import difflib
+    p = norm(path) or path
+    named = [n for n in _named_paths(deps.task_text) if not n.startswith(PROTECTED)]
+    if p in named:
+        return p
+    same_dir = list(dict.fromkeys(n for n in named if n.rsplit("/", 1)[0] == p.rsplit("/", 1)[0]))
+    if len(same_dir) == 1 and difflib.SequenceMatcher(None, p, same_dir[0]).ratio() >= 0.85:
+        deps.checks.append({"write_path_corrected": [p, same_dir[0]]})
+        return same_dir[0]
+    return path
+
+
 def file_refusal(deps: TrialDeps, path: str, *, under_named: bool) -> str | None:
     """Why this file operation is not allowed, or None. Allowed: exactly a path the request names (write), or a file
     at/under a path the request names (delete); never commerce records, policy docs, tools or rules files."""
@@ -202,8 +217,9 @@ def file_refusal(deps: TrialDeps, path: str, *, under_named: bool) -> str | None
     named = _named_paths(deps.task_text)
     ok = p in named if not under_named else any(p == n or p.startswith(n.rstrip("/") + "/") for n in named)
     if not ok:
+        listed = ", ".join(n for n in dict.fromkeys(named) if not n.startswith(PROTECTED)) or "none"
         return (f"NOT DONE: {path} is not a path the request names; only files the request explicitly asks for may be "
-                f"created or removed.")
+                f"created or removed. Paths the request names, exactly: {listed}.")
     return None
 
 
@@ -212,6 +228,7 @@ def write_file(ctx: RunContext[TrialDeps], path: str, content: str) -> str:
     """Create or overwrite the file the request explicitly asks for (an export, report or TSV/CSV at the exact path
     named in the request). Follow the relevant /docs file for its columns and rows. Not for commerce records."""
     deps = ctx.deps
+    path = requested_write_path(deps, path)
     if refused := file_refusal(deps, path, under_named=False):
         return refused
     deps.vm.write(WriteRequest(path=norm(path), content=content))

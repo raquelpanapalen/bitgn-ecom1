@@ -40,7 +40,7 @@ class TrialDeps:
     injection: object = None                          # policy.injection.InjectionVerdict for the task text
     started: float = field(default_factory=time.monotonic)  # trial start, for the wall-clock budget
     times_seen: set = field(default_factory=set)      # ISO date-times seen in tool outputs (exact strings)
-    skus_checked: set = field(default_factory=set)    # SKUs matched (find_products) or checked (availability)
+    skus_checked: set = field(default_factory=set)    # SKUs matched (find_products, crosslist); not merely stock-checked
     upload_texts: list = field(default_factory=list)  # contents of /uploads files read (receipts, OCR)                       # data.Layout, discovered on first use
     bins_cache: set | None = None                     # /bin tools present in this workspace
 

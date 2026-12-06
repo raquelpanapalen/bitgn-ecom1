@@ -237,7 +237,6 @@ def availability(ctx: RunContext[TrialDeps], store: str, skus: list[str], at_lea
     found = _store_record(deps, store)
     path = found[0] if found else store
     deps.lookups += 1
-    deps.skus_checked.update(skus)
     if "/bin/availability" in deps.bins() and found:
         res = deps.vm.exec(ExecRequest(path="/bin/availability", args=[path, *skus]))
         deps.seen.add(path)

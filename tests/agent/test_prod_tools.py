@@ -73,6 +73,9 @@ def test_availability_bin_or_store_inventory():
                        final("ok")])
     assert "1 of 2 have at least 2 available: PT-A." in returned
     assert "1 of 2 have fewer than 2 available: PT-B." in returned
+    checked = TrialDeps(vm=no_bin, task_text="t")
+    run(checked, [[("availability", {"store": "store-graz-center", "skus": ["PT-A", "PT-B"]})], final("ok")])
+    assert not checked.skus_checked          # stock-checking a SKU does not make it a mentioned product to cite
 
 
 def test_staff_identity_with_hyphen_id():

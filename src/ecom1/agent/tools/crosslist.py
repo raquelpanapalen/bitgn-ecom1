@@ -8,7 +8,7 @@ from pydantic_ai import FunctionToolset, RunContext
 
 from ecom1.agent import crosslist
 from ecom1.agent.deps import TrialDeps, norm
-from ecom1.agent.tools.act import file_refusal
+from ecom1.agent.tools.act import file_refusal, requested_write_path
 
 crosslist_tools: FunctionToolset[TrialDeps] = FunctionToolset()
 POLICY_NAME = "purchase-request-crosslist.md"
@@ -55,6 +55,7 @@ def build_crosslist(ctx: RunContext[TrialDeps], export_path: str, branch: str, l
     description names and every listed spec as written."""
     from ecom1.agent import data
     deps = ctx.deps
+    export_path = requested_write_path(deps, export_path)
     if refused := file_refusal(deps, export_path, under_named=False):
         return refused
     policy_path, pol = _policy(deps)

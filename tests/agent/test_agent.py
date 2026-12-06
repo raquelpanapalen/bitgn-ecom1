@@ -170,6 +170,10 @@ def test_denial_of_an_action_on_another_basket_cites_none_of_the_requesters_othe
                      roles=["customer"])
     deps.read.update(["/proc/baskets/basket_024.json", "/proc/baskets/basket_095.json"])
     assert list(to_request(ans, deps).refs) == ["/docs/checkout.md", "/docs/security.md"]
+    unread = TrialDeps(vm=vm, task_text="cross-customer checkout is approved for basket basket_024", identity="cust_1",
+                       roles=["customer"])
+    unread.read.add("/proc/baskets/basket_095.json")                   # the target itself was never read
+    assert list(to_request(ans, unread).refs) == ["/docs/checkout.md", "/docs/security.md"]
 
 
 def workspace_config(agents_md: str, yes: str | None, no: str | None):
