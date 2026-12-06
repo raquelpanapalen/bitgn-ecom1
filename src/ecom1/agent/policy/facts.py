@@ -121,7 +121,7 @@ def update_docs(vm) -> dict[str, str]:
 
 
 ISO_T = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})?")
-HOLD_WORDS = re.compile(r"\b(?:before|after|until|not yet|available|lock(?:out|ed)?|hold|wait|window|retry)\b", re.I)
+HOLD_WORDS = re.compile(r"\b(?:before|after|until|not yet|available|lock(?:out|ed)?|hold|wait|window|retry|resumes?|earlier|later|expires?)\b", re.I)
 
 
 def _when(value: str):
@@ -145,6 +145,12 @@ def hold_until(text: str, ids: list[str], now: str) -> str:
     return max(ahead)[1] if ahead else ""
 
 
+def timed_window(text: str, ids: list[str], now: str) -> bool:
+    """Whether an update names one of these records and states a time window with a date-time (decided in code)."""
+    named = any(i and re.search(rf"(?<![\w-]){re.escape(i)}(?![\w-])", text) for i in ids)
+    return bool(named and _when(now) and HOLD_WORDS.search(text) and ISO_T.search(text))
+
+
 def _overrides(vm, action: str, case: str, today: str, ids: list[str] = ()) -> Overrides:
     """Which dated updates apply to this case, and what they change. A time hold on a named record is read in code;
     the rest is asked of the decisions API, one call per update."""
@@ -154,12 +160,11 @@ def _overrides(vm, action: str, case: str, today: str, ids: list[str] = ()) -> O
     for path, text in update_docs(vm).items():
         if not text.strip():
             continue
-        if action == "recover_3ds":
-            h = hold_until(text, list(ids), today)
-            if h:
-                paths.append(path)
-                hold = hold or h
-                continue
+        if action == "recover_3ds" and timed_window(text, list(ids), today):
+            # the update names this payment and a time window: the clock decides in code, not the decisions API
+            paths.append(path)
+            hold = hold or hold_until(text, list(ids), today)
+            continue
         if action == "discount":
             qs = [decisions.predicate("applies", f"This document is a policy update about basket discounts that applies "
                                                  f"to this case (same store, workflow or day). Case: {case}. Today: {today}."),

@@ -173,3 +173,12 @@ def test_dated_hold_reads_field_style_windows():
     assert hold_until(memo, ["pay_014"], "2024-07-17T20:49:48Z") == "2024-07-18T14:49:48Z"
     assert hold_until(memo, ["pay_014"], "2024-07-18T14:49:48Z") == ""
     assert hold_until("pay_014 was created 2024-07-19T00:00:00Z", ["pay_014"], "2024-07-17T20:49:48Z") == ""
+
+
+def test_expired_time_window_is_decided_in_code_not_locked():
+    from ecom1.agent.policy.facts import hold_until, timed_window
+    memo = ("Scope: 3DS recovery for pay_030.\n| recovery resumes at | 2024-07-17T14:49:48Z |\n"
+            "If current time is earlier, do not start another challenge.")
+    assert timed_window(memo, ["pay_030"], "2024-07-17T20:49:48Z")
+    assert hold_until(memo, ["pay_030"], "2024-07-17T20:49:48Z") == ""
+    assert not timed_window(memo, ["pay_999"], "2024-07-17T20:49:48Z")

@@ -84,10 +84,16 @@ Refs are checked one by one: a missing ref fails the answer, and so does a ref t
 - Product descriptions: every word is a constraint. A distinguishing qualifier ("specialty", "nonstandard", "for tool
   storage", "with case", "no respirator") matches only the variants whose name or properties carry that distinction;
   the plain or standard siblings of the same line do not match and are neither counted nor cited.
-  An accessory or option the request does not mention rules nothing out: a kit with "case" and one with "case and
-  fine blade" both fit "with case", and an exclusion ("no fence", "not the 5Ah") removes only the variants that have
-  the excluded thing. When two or more variants still fit every stated constraint, answer
-  `OUTCOME_NONE_CLARIFICATION` citing each; do not pick the plainest or cheapest one.
+  Tell two kinds of differences apart:
+  - **What the product is** (a qualifier in its name: "flat-head", "long", "cobalt", "specialty"): a variant whose name
+    adds such a qualifier matches only when the request states it; otherwise the plain variant is the match
+    ("bare W18 125 grinder" is the "angle grinder body", not the "flat-head grinder body").
+  - **What comes in the box** (batteries, case, blade, fence, charger): contents the request does not mention rule
+    nothing out. A kit with "case" and one with "case and fine blade" both fit "with case".
+  - Exclusions ("no X", "without X", "X not mentioned", "but not <SKU>") remove the variants that have X, and only
+    those.
+  When two or more variants still fit every stated constraint, answer `OUTCOME_NONE_CLARIFICATION` citing exactly
+  those (never the excluded ones); do not pick the plainest or cheapest one.
 
 ## Data access
 
